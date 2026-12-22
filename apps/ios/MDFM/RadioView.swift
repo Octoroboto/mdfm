@@ -164,6 +164,11 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
         if Self.selfTest { Self.log.notice("SELFTEST page loaded"); watchLive(); DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             self.web.evaluateJavaScript("__radio.setVolume(.03);0", completionHandler: nil)   // nearly silent: this runs on someone's Mac
             self.call("__mdfmRemote", "play")
+            // -mdfmMix: open MIX with the row above the tabs in view, and keep moving controls for a minute (looks, memory)
+            if ProcessInfo.processInfo.arguments.contains("-mdfmMix") { self.web.evaluateJavaScript("""
+                document.querySelector("#tuneOn").click(); setTimeout(()=>{ scrollTo(0,document.querySelector(".mx-head").getBoundingClientRect().top+scrollY-70); let i=0; const r=__radio, k=r.styleMixKeys(), t=setInterval(()=>{ const v=Math.abs(Math.sin(i/12));
+                if(++i>1500){ clearInterval(t); r.resetSound(); r.resetEq(); r.resetFx(); r.resetStyleMix(); return; } r.setSound({warmth:v,realism:v}); r.setEq({ls:{gain:v*6},p2:{gain:v*4}}); r.setFx({echo:v,phaser:v}); r.setStyleMix({[k[0][0]]:v}); },40); },1500);0
+                """, completionHandler: nil) }
         } }
         #endif
         tellHeat()
