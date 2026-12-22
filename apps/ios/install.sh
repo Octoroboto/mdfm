@@ -20,6 +20,7 @@ if [[ -z "$team" && ! -f Signing.local.xcconfig ]]; then   # the team id is the 
 fi
 [[ -n "$team" ]] && echo "DEVELOPMENT_TEAM = $team" > Signing.local.xcconfig
 xcodebuild -project MDFM.xcodeproj -target MDFM -configuration Release -sdk iphoneos SYMROOT="$PWD/build" -allowProvisioningUpdates -quiet build
+[[ -n "${SIGN_ONLY:-}" ]] && { echo "SIGNED_OK"; exit 0; }   # SIGN_ONLY=1: stop before installing
 list=$(mktemp); trap 'rm -f "$list"' EXIT
 xcrun devicectl list devices --json-output "$list" >/dev/null
 ids=(${(f)"$(python3 -c '

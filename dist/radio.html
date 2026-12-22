@@ -27248,6 +27248,7 @@ window.MDFM_TYPES=[["meters","Songs in 3/4, 6/8, 5/4, 7/8"],["ids","Station IDs"
   if(has(app.onStatus)) app.onStatus(paint); if(has(app.getStatus)) Promise.resolve(app.getStatus()).then(paint).catch(()=>{});
   if(has(app.onLiveStatus)) app.onLiveStatus(paint); if(has(app.liveStatus)) Promise.resolve(app.liveStatus()).then(paint).catch(()=>{});
   if(liveOK&&!has(app.getStatus)) $("#stLive").textContent="Live weather and sports: finding where you are…";
+  else if(app.phone) $("#stLive").textContent="CAR keeps the music going with the screen locked. Weather and sports here are the station's own made-up reports.";   // 1.41: the iPhone app
   else if(!liveOK) $("#stLive").textContent="Weather and sports are the station's own made-up reports here. Live ones need the app kit's mdfm-live module in this app.";
 })();
 </script>
