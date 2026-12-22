@@ -211,8 +211,21 @@
   // MIX (was TUNE): the mixing drawer under the deck: EQ and sound, style, groove and key, effects. Kept on this device.
   // It runs before MDFM_receiver: the receiver wires #uwBtn, which MIX puts in FX > COLOUR.
   const mountMix=MDFM.mountMix||MDFM.mountTune;
-  if(mountMix&&radio.setSound&&$("#tunePop")) mountMix(radio,{panel:$("#tunePop"),toggle:$("#tuneOn"),app});   // app: MIX FILE's EXPORT saves through the app's Save dialog (1.34)
+  if(mountMix&&radio.setSound&&$("#tunePop")) mountMix(radio,{panel:$("#tunePop"),toggle:$("#tuneOn"),app,
+    // 1.41: MIX's WHAT PLAYS tab works Settings' own checkboxes, so both places agree
+    plays:{lists:{mdfm:{box:$("#typeList"),attr:"data-type"},ptrn:{box:$("#ptrnList"),attr:"data-rtype"},cluk:{box:$("#clukList"),attr:"data-ctype"},wybc:{box:$("#wybcList"),attr:"data-wtype"},hearye:{box:$("#hearyeList"),attr:"data-htype"},ptlk:{box:$("#ptlkList"),attr:"data-ptype"}},inst:{box:$("#instList"),attr:"data-itype"}}});   // app: MIX FILE's EXPORT saves through the app's Save dialog (1.34)
   else if($("#tuneOn")) $("#tuneOn").closest("label").hidden=true;
+  // ===== The dock (1.41) =====
+  // On a phone, once the display has scrolled away: a bar at the foot of the screen with the station arrows, the station and
+  // song (tap: back to the top), SOUND and skip. It only presses the deck's own controls.
+  { const top=$(".hrow"), snd=$("#sndOn"); if(top&&snd&&typeof IntersectionObserver==="function"){ const d=document.createElement("div"); d.className="dock"; d.hidden=true; d.setAttribute("role","group"); d.setAttribute("aria-label","Radio controls");
+      const mk=(t,l,f)=>{ const b=document.createElement("button"); b.type="button"; b.className="btn"; b.textContent=t; b.setAttribute("aria-label",l); b.addEventListener("click",f); return b; };
+      const nm=mk("","Back to the top",()=>top.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})), n1=document.createElement("b"), n2=document.createElement("small"); nm.className="dockname"; nm.append(n1,n2);
+      const pw=mk("SOUND","Sound",()=>{ snd.click(); show(); }); pw.classList.add("dockpw");
+      d.append(mk("◀","Previous station",()=>$("#stPrev").click()),nm,mk("▶","Next station",()=>$("#stNext").click()),pw,mk("SKIP","Skip to the next one",()=>radio.skip())); document.body.append(d);
+      const show=()=>{ const st=radio.getStation&&radio.getStation(), s=radio.isOn()&&radio.nowPlaying&&radio.nowPlaying(); n1.textContent=st?st.name:"MDFM"; n2.textContent=s&&s.title?s.title:radio.isOn()?"On air":"Off"; pw.setAttribute("aria-pressed",String(radio.isOn())); };
+      for(const e of ["nowplaying","station","state"]) radio.on(e,()=>setTimeout(show,0)); snd.addEventListener("change",()=>setTimeout(show,0)); show();
+      new IntersectionObserver(es=>{ d.hidden=es[es.length-1].isIntersecting; document.documentElement.classList.toggle("docked",!d.hidden); show(); }).observe(top); } }
   $("#stEngine").textContent=`v${MDFM.VERSION}`;
   window.MDFM_receiver(radio,{app});   // the MedDev Receiver wires the rest: power, volume, EQ display, meters, skins, MDFM 99.9's type list, the badges
   // AXMOD (accessibility, MedDev Receiver 1.7+): captions for voices and songs, text versions of the EQ and meters,

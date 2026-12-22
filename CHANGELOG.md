@@ -2,6 +2,18 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.41.0 (2026-12-22, Rob)
+- **WHAT PLAYS is the first tab in MIX.** It shows only the station on air: its genres or shows, and the instruments, as chips. On a phone these were up to 13 screens down, in Settings.
+  - Tap: on or off. **Hold: only that one**, and a new song comes in right away. PUT THE REST BACK undoes it.
+  - Groups fold and show how many are on. Search finds genres, shows and instruments together.
+  - INSTRUMENTS starts with what's in the song on air.
+  - **Sets:** save a station's genres and instruments under a name, and tap the name to bring them back (16 per station).
+  - It works Settings' own checkboxes, so both places always agree (`src/plays.js`). RESET ALL never touches it.
+- **The dock:** on a phone, the station arrows, SOUND and SKIP stay at the foot of the screen once the display has scrolled away.
+- **MORE:** on a phone, LITE, VOID, PERF, RESET ALL and MIX files fold behind one button.
+- **CAR in MIX:** while ready-made songs play, MIX says so and offers GO LIVE. With the iPhone app, a change to the mix, genres or instruments throws the waiting songs away, so it's heard after a song or two instead of five.
+- Engine: `playFresh()`; `carOut.clear()`.
+
 ## 1.40.0 (2026-12-22, Rob)
 - **CAR plays PTRN's tags again.** Each PTRN song gets up to three, made first and rendered into the song: the song's own (genre, key or BPM), then an ID, a drop or a joke. Apps write and speak them fresh; browsers use the recorded clips. The "It's 9:41" line is left out, since the song plays minutes later.
 - **For the iPhone app: CAR can hand its finished songs to the phone's own player** (`setProviders({carOut})`, reports through `radio.carState()`), so music can go on with the screen locked. The page's own audio rests while the phone plays, and SKIP, volume, now playing, the meters and Save still work.

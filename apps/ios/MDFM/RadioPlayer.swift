@@ -175,6 +175,12 @@ final class RadioPlayer {
         nowPlaying()
     }
 
+    /// Forgets the songs that haven't started (the mix changed, so they're out of date). One already lined up stays.
+    func clearWaiting() {
+        for song in waiting { try? FileManager.default.removeItem(at: song.url) }
+        waiting = []; reportQueue()
+    }
+
     func skip() {
         guard current != nil else { return }
         let mine = turn

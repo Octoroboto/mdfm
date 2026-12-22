@@ -29,7 +29,7 @@ if (/^\s*(import|export)\b/m.test(pack + engine + ui + wx + talk + faire + cluk)
 // as its own <script id="mdfm-tags"> ahead of the library, and into the hub embed by scripts/hub-snippet.mjs.
 let tagsJs = ""; try { tagsJs = read("src/content/tags-baked.js"); } catch {}
 const tagsTag = tagsJs ? `<script id="mdfm-tags">${tagsJs.replace(/<\/script/gi, "<\\/script")}</script>\n` : "";
-const xp = read("src/export.js") + "\n" + read("src/mixfile.js") + "\n" + read("src/tune.js");   // the Save helpers, MIX files (1.34) and TUNE (the sound designer panel) ride in the same scope
+const xp = read("src/export.js") + "\n" + read("src/mixfile.js") + "\n" + read("src/plays.js") + "\n" + read("src/tune.js");   // the Save helpers, MIX files (1.34) and TUNE (the sound designer panel) ride in the same scope
 // the MP3 encoder (lamejs, LGPL-3.0, "npm install --save-exact lamejs@1.2.1"); without it Save song reports that it's missing
 let lame = ""; try { lame = readFileSync(new URL("vendor/lamejs/lame.min.js", root), "utf8"); } catch {}
 const body = `${pack}\n${talk}\n${faire}\n${cluk}\n${engine}\n${ui}\n${wx}\n${xp}\n`;

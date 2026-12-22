@@ -26,6 +26,7 @@
       for (let a = 0; a < n; a += FRAMES) await send({ op: "songChunk", id: s.id, data: toB64(pcm16(s.left, s.right, a, Math.min(n, a + FRAMES))) });
       await send({ op: "songEnd", id: s.id });
     },
+    clear() { send({ op: "clear" }); },   // the mix changed: drop the songs still waiting
     skip() { send({ op: "skip" }); },
     stop(fade) { send({ op: "stop", fade: +fade || 0 }); },
     volume(v) { send({ op: "volume", value: Math.max(0, Math.min(1, +v || 0)) }); },

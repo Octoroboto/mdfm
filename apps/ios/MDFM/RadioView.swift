@@ -2,6 +2,7 @@
 // RadioHost owns the one web view, answers the page's messages (see bridge.js for the list) and sends reports back.
 import SwiftUI
 import WebKit
+import os
 
 struct RadioView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { RadioHost.shared.web }
@@ -53,7 +54,13 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
         #if DEBUG
         web.isInspectable = true                                  // Safari › Develop on the Mac can look inside a test build
         #endif
-        player.onReport = { [weak self] report in self?.call("__mdfmCar", report) }
+        player.onReport = { [weak self] report in
+            #if DEBUG
+            if Self.selfTest, let id = report["playing"] { Self.log.notice("SELFTEST playing \(String(describing: id)) waiting \(String(describing: report["waiting"] ?? 0))") }
+            if Self.selfTest, let levels = report["levels"] as? [Double], levels[0] > -75, !Self.heard { Self.heard = true; Self.log.notice("SELFTEST sound heard at \(Int(levels[0])) dB") }
+            #endif
+            self?.call("__mdfmCar", report)
+        }
         player.onRemote = { [weak self] command in self?.call("__mdfmRemote", command) }
         web.load(URLRequest(url: Self.home))
     }
@@ -84,6 +91,9 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
         switch op {
         case "tts":
             speech.render(text: text("text"), voice: text("voice"), rate: number("rate"), pitch: number("pitch")) { wav in
+                #if DEBUG
+                if Self.selfTest { Self.log.notice("SELFTEST voice \(wav?.count ?? 0) bytes") }
+                #endif
                 if let wav { replyHandler(wav.base64EncodedString(), nil) } else { replyHandler(nil, "no voice") }
             }
         case "songBegin":
@@ -96,6 +106,7 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
         case "songEnd":
             let ok = player.end(id: Int(number("id")))
             replyHandler(ok, ok ? nil : "couldn't play the song")
+        case "clear": player.clearWaiting(); replyHandler(true, nil)
         case "skip": player.skip(); replyHandler(true, nil)
         case "stop": player.stop(fade: number("fade")); replyHandler(true, nil)
         case "volume": player.setVolume(Float(number("value"))); replyHandler(true, nil)
@@ -120,7 +131,19 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
 
     // MARK: the page's own life
 
+    #if DEBUG
+    // Test builds only: launched with -mdfmSelfTest, the app presses SOUND itself and logs what the player does.
+    static let selfTest = ProcessInfo.processInfo.arguments.contains("-mdfmSelfTest"), log = Logger(subsystem: "com.octoroboto.mdfm.phone", category: "selftest")
+    static var heard = false
+    #endif
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        #if DEBUG
+        if Self.selfTest { Self.log.notice("SELFTEST page loaded"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            self.web.evaluateJavaScript("__radio.setVolume(.03);0", completionHandler: nil)   // nearly silent: this runs on someone's Mac
+            self.call("__mdfmRemote", "play")
+        } }
+        #endif
         guard resume else { return }
         resume = false; player.stop(fade: 1); call("__mdfmRemote", "play")
     }

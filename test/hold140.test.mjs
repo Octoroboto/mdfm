@@ -33,14 +33,17 @@ test("held chords and riffs play on every station without errors", async () => {
   mock.timers.reset();
 });
 test("carOut: songs go to the native player, the reports drive it, and pads say no while it plays", async () => {
-  const { r, run } = sim(), got = []; let stops = 0, skips = 0, vol = null;
+  const { r, run } = sim(), got = []; let stops = 0, clears = 0, skips = 0, vol = null;
   const buf = { duration: 11.2, sampleRate: 44100, getChannelData: () => new Float32Array(11.2 * 44100) }, was = globalThis.OfflineAudioContext;
   globalThis.OfflineAudioContext = class extends FakeAudioContext { constructor(c, n, sr) { super({ sampleRate: sr }); } startRendering() { return Promise.resolve(buf); } };
   try {
-    r.setProviders({ carOut: { depth: 2, add: async s => { got.push(s); }, stop() { stops++; }, skip() { skips++; }, volume(v) { vol = v; } } });
+    r.setProviders({ carOut: { depth: 2, add: async s => { got.push(s); }, stop() { stops++; }, clear() { clears++; }, skip() { skips++; }, volume(v) { vol = v; } } });
     r.setStation("cluk"); r.setCar(true); r.start(); await run(4); assert.equal(got.length, 3, "one playing and two waiting"); assert.equal(got[0].left.length, 441000); assert.equal(vol > 0, true);
     assert.equal(r.perfHold("kick"), null); r.carState({ playing: got[1].id, waiting: 1, levels: [-9, -8] }); assert.equal(r.nowPlaying().title, got[1].np.title); assert.equal(r.getLevels()[0], -9);
     await run(2); assert.equal(got.length, 4); assert.equal(new Set(got.map(s => s.id)).size, 4); r.skip(); assert.equal(skips, 1);
+    // 1.41: a change of instruments drops the waiting songs and makes new ones; playFresh starts over from the live station
+    const n = got.length; r.carState({ playing: got.at(-3).id, waiting: 2 }); await run(5); assert.equal(got.length, n); r.setInstruments({ kit_classic: false }); await run(6); assert.equal(clears, 1); assert.equal(got.length, n + 2);
+    const st = stops; assert.equal(r.playFresh(), true); assert.equal(stops, st + 1); assert.ok(r.isCar()); await run(4);
     r.setCar(false); assert.ok(stops > 0); await run(1); assert.ok(r.perfHold("kick")); r.stop(); await run(1);
   } finally { globalThis.OfflineAudioContext = was; mock.timers.reset(); }
 });

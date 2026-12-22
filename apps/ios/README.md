@@ -13,6 +13,8 @@ Needs Xcode 16 or later and iOS 17 or later.
 2. `npm run build` in the mdfm folder, then `zsh apps/ios/install.sh`.
 3. First time only: Settings › General › VPN & Device Management › trust your account.
 
+It installs on your iPhone only. For another device: `zsh apps/ios/install.sh "Its name"`.
+
 A free Apple account's signature lasts 7 days; run `install.sh` again to renew it.
 
 ## Checks
@@ -20,4 +22,4 @@ A free Apple account's signature lasts 7 days; run `install.sh` again to renew i
 - `BUILD_ONLY=1 zsh apps/ios/install.sh`: compiles for the simulator, no signing.
 
 ## Status
-0.1.0 was written without a Mac: **the Swift has not been compiled or run yet.** Not in it: live weather, sports, news and headlines, and live content updates (each build carries its own copy of the page).
+Not in 0.1.0: live weather, sports, news and headlines, and live content updates (each build carries its own copy of the page).

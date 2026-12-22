@@ -5934,6 +5934,10 @@ const CAR_IDS={mdfm:1,ptrn:1,cluk:1}, CAR_HEAD=.84;
 //   busy (a render is under way), live (still waiting for the first song: the live station is playing), out (the queue's
 //   volume, into TONE.post), timer (carTick every half second).
 let carWant=false, CAR=null;
+let carApi=null;   // the public radio object (setCar's this), for carSig
+// carSig(): everything that shapes a song on this station (its switches, the instruments, the whole mix) as one string.
+// The native player can hold several songs, so a change here throws the waiting ones away and makes new ones (carTick).
+function carSig(){ if(!carApi||typeof mixSnapshot!=="function") return ""; const x=mixSnapshot(carApi); return JSON.stringify([x.types&&x.types[station],x.instruments,x.sound,x.eq,x.fx,x.original,x.stations&&x.stations[station]]); }
 let carN=0;   // 1.40: numbers every song handed to opts.carOut, for as long as the page is open (a number is never reused)
 const carOk=id=>!!CAR_IDS[id];
 // carGain(): the queue's level. Songs are rendered at full volume, so playback scales them by the volume knob (at most 1,
@@ -5956,6 +5960,7 @@ function carJob(id){
 /* 1.40 opts.carOut: a native player (the iPhone app) that takes CAR's finished songs. The page still writes and renders them.
      depth            how many songs to keep waiting after the one playing (default 2)
      add(song)        song = {id, np, sampleRate, secs, left, right (Float32Array)}: queue it; resolves once it is stored
+     clear()          forget the waiting songs (the mix changed); the one playing goes on (optional)
      skip()           fade the song playing and start the next one waiting
      stop(fade s)     fade out and forget the queue
      volume(v 0..1)   the volume knob (already scaled by carGain)
@@ -5996,7 +6001,7 @@ async function carGive(c,buf,job){ const id=++carN, secs=Math.max(1,buf.duration
 // first song starts rendering. Does nothing (but report) when the switch is off, SOUND is off or the station can't.
 function carStart(){ carStop(.3); if(carWant&&on&&ctx&&carOk(station)){ const out=G(carGain()); out.connect(TONE.post);
     const o2=opts.carOut&&typeof opts.carOut.add==="function"?opts.carOut:null; if(o2) o2.volume(carGain());
-    CAR={id:station,q:[],busy:false,live:true,out,timer:setInterval(carTick,500),out2:o2,waiting:0,playing:null,fails:0,names:new Map(),meter:{spec:new Float32Array(N),lv:[-90,-90]}}; carTick(); }
+    CAR={id:station,q:[],busy:false,live:true,out,timer:setInterval(carTick,500),out2:o2,waiting:0,playing:null,rev:0,fails:0,names:new Map(),meter:{spec:new Float32Array(N),lv:[-90,-90]}}; carTick(); }
   emit("car",carInfo()); }
 // carStop(fade): the queue fades out over fade seconds and is let go (the live station is NOT started here: the caller decides)
 function carStop(fade=.3){ const c=CAR; if(!c) return; const nat=carNat(); CAR=null; clearInterval(c.timer);
@@ -6004,9 +6009,10 @@ function carStop(fade=.3){ const c=CAR; if(!c) return; const nat=carNat(); CAR=n
   if(ctx){ fadeTo(c.out.gain,.0001,fade,ctx.currentTime); setTimeout(()=>{ for(const it of c.q){ try{ it.src.stop(); }catch(e){} try{ it.src.disconnect(); }catch(e){} } try{ c.out.disconnect(); }catch(e){} },fade*1000+200); } }
 // carRender(c): makes and renders the next song for queue c (one at a time), then queues it
 function carRender(c){ c.busy=true; let job; try{ job=carJob(c.id); }catch(e){ c.busy=false; return; }
+  const rev=c.rev;
   const tags=job.tagSong?carTags(job.tagSong).catch(()=>[]):Promise.resolve([]);   // 1.40: PTRN's tags first, then the song around them
   tags.then(t=>{ if(CAR!==c) return null; if(t.length) job.arg.tags=t; return renderOffline(job.kind,job.secs,job.arg); })
-    .then(async buf=>{ if(CAR===c&&buf&&ctx){ if(c.out2) await carGive(c,buf,job); else carQueue(c,buf,job); } c.busy=false; c.fails=0; if(CAR===c) carTick(); })
+    .then(async buf=>{ if(CAR===c&&buf&&ctx&&c.rev===rev){ if(c.out2) await carGive(c,buf,job); else carQueue(c,buf,job); } c.busy=false; c.fails=0; if(CAR===c) carTick(); })
     .catch(()=>{ c.fails++; setTimeout(()=>{ c.busy=false; },Math.min(30000,1000*c.fails)); }); }   // a failed song waits a little longer each time (up to 30 s) before the next try
 // carPlay(c, it, t0): starts queued song `it` at t0 (a new source each time, so a skip can move it), through its own gain
 function carPlay(c,it,t0){ const src=ctx.createBufferSource(), g=G(1); src.buffer=it.buf; src.connect(g); g.connect(c.out); src.start(t0);
@@ -6019,7 +6025,8 @@ function carQueue(c,buf,job){ const now=ctx.currentTime, last=c.q[c.q.length-1];
 // carTick(): every half second: says "now playing" as each song starts, lets go of finished songs (their memory), and
 // starts rendering the next song whenever none is waiting after the one playing (so at most two are held: ~40-80 MB)
 function carTick(){ const c=CAR; if(!c||!ctx) return; const now=ctx.currentTime;
-  if(c.out2){ if(!c.busy&&(c.live||c.waiting<(c.out2.depth||2))) carRender(c); return; }   // 1.40: the native player keeps the clock
+  if(c.out2){ if(!(c.tick=((c.tick||0)+1)%4)){ const g=carSig(); if(c.sig==null) c.sig=g; else if(g!==c.sig){ if(g===c.sigNew){ c.sig=g; c.sigNew=null; c.rev++; c.waiting=0; if(c.out2.clear) try{ c.out2.clear(); }catch(e){} } else c.sigNew=g; } else c.sigNew=null; }   // 1.41: checked every 2 s; a change must hold still for one more check
+    if(!c.busy&&(c.live||c.waiting<(c.out2.depth||2))) carRender(c); return; }   // 1.40: the native player keeps the clock
   for(const it of c.q) if(!it.told&&now>=it.t0-.05){ it.told=true; nowPlaying=it.np; emit("nowplaying",nowPlaying); }
   c.q=c.q.filter(it=>{ if(now<=it.t1+3) return true; try{ it.src.disconnect(); }catch(e){} return false; });
   if(!c.busy&&!c.q.some(it=>it.t0>now)) carRender(c); }
@@ -6242,6 +6249,9 @@ return {
   stop(){ setOn(false); },
   toggle(){ setOn(!on); return on; },
   isOn(){ return on; },
+  // playFresh() (1.41): hear a change of genres or instruments now: on to a new song. CAR's ready-made songs are dropped, and the
+  // live station plays until the first new one is made.
+  playFresh(){ if(!on) return false; if(CAR){ carApi=this; setCar(false); setCar(true); } else STN[station].skip(); return true; },
   skip(){ if(!carSkip()) STN[station].skip(); },   // 1.38: in CAR, SKIP moves the queued song up
   spotNow(kind){ STN[station].spot(kind); },
   setDuck(v){ v=Math.max(0,Math.min(1,+v)); if(!Number.isFinite(v)) return; duckLevel=v; if(ctx&&extDuck){ const t=ctx.currentTime; extDuck.gain.cancelScheduledValues(t); extDuck.gain.setTargetAtTime(Math.max(v,0),t,v<1?.08:.35); } },   // 0..1 over everything (music and DJ), eased
@@ -6277,7 +6287,7 @@ return {
   setVolume(v){ v=volNum(v); if(v==null) return; opts.volume=v; if(ctx&&on){ fadeTo(master.gain,v*VOL,.2,ctx.currentTime); if(CAR){ fadeTo(CAR.out.gain,carGain(),.2,ctx.currentTime); if(CAR.out2) CAR.out2.volume(carGain()); } } },   // 1.38: CAR's queue follows the knob too
   // 1.38 CAR: setCar(v) the switch (true/false; returns it), isCar(), carInfo() {on, ok, ready, preparing}; emits "car" with carInfo() on every change
   // 1.40 carState(st): reports from an app's own player (opts.carOut)
-  carState(st){ carState(st); }, setCar(v){ return setCar(v); }, isCar(){ return carWant; }, carInfo(){ return carInfo(); },
+  carState(st){ carState(st); }, setCar(v){ carApi=this; return setCar(v); }, isCar(){ return carWant; }, carInfo(){ return carInfo(); },
   nowPlaying(){ return gFacts(nowPlaying); },
   getSpectrum,
   getLevels,
