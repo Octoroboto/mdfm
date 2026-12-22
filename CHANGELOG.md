@@ -2,6 +2,18 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.43.0 (2026-12-22, Rob)
+- **Genres on a PAD and FADERS, like STYLE** (PTRN). Pull the pad toward a family and it plays more often, with its neighbours; the middle is every genre alike, the rim is only that family. Faders set each family exactly; 0 switches it off. If what's on air no longer fits, a new song is mixed in by itself. LIST is the old view.
+- **The same for instruments** (MDFM, PTRN, CLUK), in eight families by the music each sound belongs to. Off the middle, a song's sounds are swapped that often for ones of the same part from the families you want.
+- **PTRN's genres are in ten families now** (House & disco, Techno & rave, Bass & breaks, Pop & synth...). The sound of each genre is unchanged.
+- **Eight new genres:** Hyperpop, Dance-pop, K-pop, Future bass, Deep house, Progressive house, Hardstyle, Jersey club.
+- **GROOVE:** one big TEMPO dial with SONG and TAP, time signatures in a grid, and big KEY and SCALE dials (all the way left: the song's own).
+- **Touch grids for MELODY and DRUMS:** one finger moves two settings (busy and wide, hats and ghosts...). Double-tap puts a grid back. The single knobs are folded below.
+- The MIX tabs stay at the top of a phone's screen, and their names fit in the iPhone's font.
+- Dials, faders, pads and grids refuse the touch, so the page can't scroll under a finger.
+- Sets and MIX files keep the pads. With both pads in the middle a song is picked as before.
+- Engine: `genreFamilies`, `get/setGenreWeights`, `instrumentFamilies`, `get/setInstrumentWeights`.
+
 ## 1.42.0 (2026-12-22, Rob)
 - **The iPhone app plays the live station, like the artifact** (the same instruments, blends and song lengths). Version 0.1.0 started with CAR on, which plays songs one at a time with no blends. Warm sound is off until switched on.
 - **The iPhone app is PTRN and VOID only** (`dist/phone.html`, 3.6 MB instead of 11.5): no meters, visualizer, other skins, other stations or animations. The full page is unchanged.

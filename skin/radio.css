@@ -194,7 +194,8 @@ html[data-skin="analyze-pics"] .setsec>summary .setcount{color:#555}   /* 1.32: 
 /* 1.42 the iPhone app's page (html[data-phone], dist/phone.html): listening and mixing PTRN, nothing else. What's hidden here
    isn't drawn either: the meters and the visualizer skip themselves when they're off the screen. */
 html[data-phone] :is(.vizwrap,.vu,.status,.vol,.mixer,.looks,.deck.pinfoot,footer,[data-t=void],[data-t=lite],.setsec[data-station],.setsec[data-sec=inst],.setsec[data-sec=slack],label:has(#vizOn)){display:none!important}
-html[data-phone] .mx-scope{display:none}   /* there is only PTRN */
+html[data-phone] :is(.mx-scope,.mx-badge,.mx-sh .mx-hint){display:none}
+html[data-phone] .mx-sh{align-items:center;flex-wrap:nowrap}   /* there is only PTRN */
 html[data-phone] header.top #cap{height:2.4em;min-height:0;overflow:hidden}
 html[data-phone] *{animation:none!important;transition:none!important}
 html[data-phone] .station .strow{display:block}

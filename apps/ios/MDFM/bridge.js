@@ -45,7 +45,7 @@
     async saveFile(bytes, name) { const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes); await send({ op: "save", name: String(name || "MDFM.mp3"), data: toB64(u) }); return { path: String(name || "MDFM.mp3") }; },
   };
   // While a finger is on a dial, fader or pad, the phone's own scrolling is off, so the page can't slide under it.
-  const GRIP = ".mx-k,.mx-ft,.mx-num .lcd,.mx-padbox,.mx-eqg,.mx-xy,.mx-pfpad,[data-roll],.rd-knob"; let grip = 0;
+  const GRIP = ".mx-k,.mx-ft,.mx-padbox,.mx-g2,.mx-eqg,.mx-xy,.mx-pfpad,[data-roll],.rd-knob"; let grip = 0;
   addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(GRIP) && !grip++) send({ op: "grip", on: true }); }, true);
   for (const ev of ["pointerup", "pointercancel"]) addEventListener(ev, () => { if (grip) { grip = 0; send({ op: "grip", on: false }); } }, true);
   // Swift calls these three.

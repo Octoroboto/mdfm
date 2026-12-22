@@ -1,4 +1,4 @@
-# MDFM for iPhone and iPad (0.2.0)
+# MDFM for iPhone and iPad (0.3.0)
 
 PTRN, live, in the VOID look: the same engine as everywhere else in a slimmer page (`dist/phone.html`, copied in at build time), inside a small Swift app that adds:
 

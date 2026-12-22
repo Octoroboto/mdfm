@@ -89,13 +89,17 @@ function mountMix(radio, opts = {}) {
   const flushSaves = () => { if (!held.size) return; const L = [...held]; held.clear(); for (const [st, v] of L) { try { st.set(v); } catch (e) {} } };
   // gesture(), the EQ graph and the pad call these on press and release; when the last drag ends, updates and saves go out
   const dragOn = () => { dragN++; };
+  // grip (1.43): a finger that lands on a dial, fader, pad or grid never scrolls the page. CSS touch-action says so
+  // too, but Rob's iPhone still slid the whole drawer up under some dials (not reproduced in Chromium), so the touch itself is
+  // refused as well. Buttons and fields inside keep their taps.
+  panel.addEventListener("touchstart", e => { const t = e.target.closest && e.target; if (!t || !e.cancelable) return; if (t.closest(".mx-pfpad,[data-roll]") || (t.closest(".mx-k,.mx-ft,.mx-padbox,.mx-g2,.mx-eqg,.mx-xy") && !t.closest("button:not(.rd-knob):not(.mx-eqn):not(.mx-puck),input:not([type=range]),select,summary,.mx-bub"))) e.preventDefault(); }, { passive: false });
   // steady (1.42): nothing on a phone may slide out from under the finger. From a press until half a second after it's let go,
   // whatever was pressed is kept where it was on the screen: if something above it grows or the page is nudged, the page is
   // scrolled by the same amount. A swipe (the browser takes the touch over), a text field or a closed drawer ends it.
   { let st = null; const stop = () => { if (st) { clearInterval(st.t); st = null; } };
     const hold = () => { if (!st) return; const a = doc.activeElement; if (!st.el.isConnected || !st.el.offsetParent || (a && a.tagName === "INPUT" && a.type !== "range") || (st.end && performance.now() > st.end)) { stop(); return; }
       const d = st.el.getBoundingClientRect().top - st.y; if (Math.abs(d) > 1) win.scrollBy({ top: d, behavior: "instant" }); };
-    panel.addEventListener("pointerdown", e => { stop(); if (e.pointerType === "mouse" || panel.dataset.layout !== "tabs") return; const el = e.target.closest(".mx-k,.mx-ft,.mx-num,.mx-padbox,.mx-eqg,.mx-xy,button"); if (!el || el.matches("[data-t=more],[data-tab],.mx-close")) return;
+    panel.addEventListener("pointerdown", e => { stop(); if (e.pointerType === "mouse" || panel.dataset.layout !== "tabs") return; const el = e.target.closest(".mx-k,.mx-ft,.mx-num,.mx-padbox,.mx-g2,.mx-eqg,.mx-xy,button"); if (!el || el.matches("[data-t=more],[data-tab],.mx-close")) return;
       st = { el, y: el.getBoundingClientRect().top, end: 0, t: setInterval(hold, 50) }; }, true);
     win.addEventListener("pointerup", () => { if (st) st.end = performance.now() + 500; }, true); win.addEventListener("pointercancel", stop, true); }
   const dragOff = () => { if (!dragN) return; dragN--; if (!dragN) { runJobs(); flushSaves(); } };
@@ -234,7 +238,7 @@ function mountMix(radio, opts = {}) {
       down: () => { kn.focus({ preventScroll: true }); raw = v; hideBub(); }, start: () => { dragging = true; },
       // mouse: ddx - ddy (right or up = more); touch: vertical only. 200 px = the whole range, times the fine factor
       move: (ddx, ddy, e, g) => { if (dis) return; const f = fineOf(e, g), d = g.type === "mouse" ? ddx - ddy : -ddy; fine(f < 1);
-        raw = clamp(raw + d / 200 * range * f, o.min, o.max); put(raw, true); },
+        raw = clamp(raw + d / (o.px || 200) * range * f, o.min, o.max); put(raw, true); },   // px (1.43): how far a drag covers the whole range
       end: () => { dragging = false; fine(false); }, double: () => reset(),
       // long-press: a small bubble with the value and RESET, gone after 3.5 s or a press anywhere else
       long: () => { if (dis) return; hideBub(); bub = doc.createElement("div"); bub.className = "mx-bub"; bub.setAttribute("role", "group");
@@ -341,8 +345,8 @@ function mountMix(radio, opts = {}) {
     (has("perfStats") ? `<button type="button" class="btn mx-perfbtn" data-t="perf" aria-pressed="false" title="A small readout of how the page and the music are keeping up: frame rate, the longest freeze, and whether notes arrive on time. Try it with LITE and VOID on and off">PERF</button>` : "") +
     `<div class="rd-btn mx-resetall"><button type="button" data-t="reset" aria-label="Reset everything in MIX for this station" title="Everything back: sound and EQ, this station's style and groove, and the effects"></button><small>RESET ALL</small></div><button type="button" class="btn mx-morebtn" data-t="more" aria-expanded="false" title="LITE, VOID, PERF, RESET ALL and MIX files">MORE ▾</button></div><p class="mx-car" hidden><span>CAR is playing ready-made songs, so changes come in with a later song.</span><button type="button" class="btn">GO LIVE</button></p>${FILES ? filesHTML() : ""}<p class="mx-bypnote" role="status" hidden>ORIGINAL: you're hearing the station as it is. Your mix comes back when you let go.</p>`;
   // WHAT PLAYS (1.41): filled by mountPlays once the drawer is in the page
-  if (SEC.plays) html += secHTML("plays", "GENRES", "THIS STATION", "Tap to switch something on or off. Hold it to hear only that.", "");
-  if (SEC.inst) html += secHTML("inst", "INSTRUMENTS", "THIS STATION", "Tap to switch one on or off. Hold it to hear only that one for its part.", "");   // 1.42: a tab of their own
+  if (SEC.plays) html += secHTML("plays", "GENRES", "THIS STATION", "PAD: pull toward what you want more of. FADERS: exact amounts. LIST: pick one by one, or hold one to hear only that.", "");
+  if (SEC.inst) html += secHTML("inst", "INSTRUMENTS", "THIS STATION", "PAD: pull toward the sounds you want. FADERS: exact amounts. LIST: pick one by one, or hold one to hear only that for its part.", "");   // 1.42: a tab of their own
   // SOUND
   // DEF: the engine's SOUND defaults (its keys decide which knobs exist); presets: [{id, name, sound}]; rooms: [{id, name}]
   const DEF = radio.soundDefaults(), presets = has("soundPresets") ? radio.soundPresets() : [], rooms = has("rooms") ? radio.rooms() : [];
@@ -452,18 +456,24 @@ function mountMix(radio, opts = {}) {
     `<p class="mx-bt-note" data-bt-note aria-live="polite"></p></div>`;
   // gTempoK / gMelK: the knobs in the TEMPO & TIME and MELODY cards; gPushPart: per-part pushes, folded under PUSH EACH PART
   const gTempoK = GKNOB.filter(m => m.group === "tempo"), gMelK = GKNOB.filter(m => m.group === "melody"), gPushPart = new Set(["pushK", "pushS", "pushH"]);
+  // GRIDS (1.43): touch grids that move two GROOVE knobs at once: [card, across, up, left, right, bottom, top captions]. The
+  // middle (for two-way knobs) is the song as written; a double tap goes back to it. The knobs themselves are in a fold below.
+  const GRIDS = [["melody", "mel", "range", "SIMPLE", "BUSY", "NARROW", "WIDE"], ["melody", "rep", "harm", "VARIED", "REPEAT", "PLAIN", "RICH"],
+    ["drums", "hatdens", "ghosts", "FEWER HATS", "MORE HATS", "CLEAN", "GHOSTS"], ["drums", "hatswing", "accent", "STRAIGHT", "SWUNG", "FLAT", "PUNCHY"], ["drums", "density", "fills", "SPARSE", "FULL", "NO FILLS", "FILLS"]].filter(g => GKS.has(g[1]) && GKS.has(g[2]));
+  const gridsHTML = c => `<div class="mx-g2s">${GRIDS.map((g, i) => g[0] !== c ? "" : `<div class="mx-g2w"><div class="mx-g2" data-g2="${i}" tabindex="0" role="slider" aria-label="${g[3].toLowerCase()} to ${g[4].toLowerCase()} across, ${g[5].toLowerCase()} to ${g[6].toLowerCase()} up. Arrow keys move it, Delete puts it back"><i class="mx-g2l" data-e="l">${g[3]}</i><i class="mx-g2l" data-e="r">${g[4]}</i><i class="mx-g2l" data-e="b">${g[5]}</i><i class="mx-g2l" data-e="t">${g[6]}</i><b class="mx-g2d"></b></div></div>`).join("")}</div>`;
   // GROOVE & KEY: card tabs (narrow layouts), TEMPO & TIME (the BPM spinbutton with - / + / TAP / SONG, TIME and FEEL choices,
   // tempo knobs), KEY (root and mode), MELODY, DRUMS (PATTERN / FEEL / LEVELS) and BEAT. The hint mentions melody when it's there.
   if (SEC.groove) html += secHTML("groove", "GROOVE &amp; KEY", "THIS STATION", gMelK.length ? "Tempo, time, key, melody and drums. SONG and AS IS follow the song as written." : "Tempo, time, key and drums. SONG follows the song as written.",
     `<div class="mx-gtabs" data-gtabs></div><div class="mx-grid mx-gcards">` +
-    `<div class="mx-card" data-card="tempo" id="${mkid("gc-tempo")}"><h4>TEMPO &amp; TIME</h4>${GKS.has("bpm") ? `<div class="mx-num" data-key="bpm"><span class="mx-numl" id="${mkid("bpml")}">BPM</span><button type="button" class="btn" data-d="-1" aria-label="Slower">−</button><div class="lcd mx-lcd" role="spinbutton" tabindex="0" aria-labelledby="${mkid("bpml")}" aria-valuemin="40" aria-valuemax="220" title="${esc(gtip.bpm || "")}"></div><button type="button" class="btn" data-d="1" aria-label="Faster">+</button><button type="button" class="btn" data-tap title="Tap the beat">TAP</button>${songBtn("bpm", "tempo")}</div>` : ""}` +
-    `${GKS.has("meter") ? `<div class="mx-row"><span class="mx-rl">TIME</span><div data-g="meter"></div></div>` : ""}${GKS.has("feel") ? `<div class="mx-row"><span class="mx-rl">FEEL</span><div data-g="feel"></div></div>` : ""}` +
+    // 1.43: TEMPO is one big dial with SONG and TAP beside it; TIME a grid. KEY and SCALE are two big dials
+    `<div class="mx-card" data-card="tempo" id="${mkid("gc-tempo")}"><h4>TEMPO &amp; TIME</h4>${GKS.has("bpm") ? `<div class="mx-big">${knobHTML("g-bpmdial", "TEMPO", "40", "220", "mx-hero mx-huge")}<div class="mx-num" data-key="bpm"><button type="button" class="btn" data-tap title="Tap the beat">TAP</button>${songBtn("bpm", "tempo")}</div></div>` : ""}` +
+    `${GKS.has("meter") ? `<div class="mx-row"><span class="mx-rl">TIME</span><div data-g="meter" class="mx-tgrid"></div></div>` : ""}${GKS.has("feel") ? `<div class="mx-row"><span class="mx-rl">FEEL</span><div data-g="feel"></div></div>` : ""}` +
     `${gTempoK.length ? `<div class="mx-knobs mx-kwrap">${gTempoK.map(kw).join("")}</div>` : ""}</div>` +
-    `<div class="mx-card" data-card="key" id="${mkid("gc-key")}"><h4>KEY</h4>${GKS.has("root") ? `<div data-g="root"></div>` : ""}${GKS.has("mode") ? `<label class="mx-fld">MODE <select data-g="mode" title="${esc(gtip.mode || "")}"></select></label>` : ""}</div>` +
-    `${gMelK.length ? `<div class="mx-card mx-melody" data-card="melody" id="${mkid("gc-melody")}"><h4>MELODY</h4><div class="mx-knobs mx-kwrap">${gMelK.map(kw).join("")}</div></div>` : ""}` +
-    `<div class="mx-card mx-drums" data-card="drums" id="${mkid("gc-drums")}"><h4>DRUMS</h4>${GSUB.map(([g, l]) => { const ks = GKNOB.filter(m => m.group === g || (g === "drums" && !["tempo", "feel", "levels", "melody"].includes(m.group)));
+    `<div class="mx-card" data-card="key" id="${mkid("gc-key")}"><h4>KEY</h4><div class="mx-big mx-big2">${GKS.has("root") ? `<div class="mx-bigc">${knobHTML("g-rootdial", "KEY", "", "", "mx-hero mx-huge")}${songBtn("root", "key")}</div>` : ""}${GKS.has("mode") ? `<div class="mx-bigc">${knobHTML("g-modedial", "SCALE", "", "", "mx-hero mx-huge")}${songBtn("mode", "scale")}</div>` : ""}</div></div>` +
+    `${gMelK.length ? `<div class="mx-card mx-melody" data-card="melody" id="${mkid("gc-melody")}"><h4>MELODY</h4>${gridsHTML("melody")}<details class="mx-more"><summary>ONE AT A TIME</summary><div class="mx-knobs mx-kwrap">${gMelK.map(kw).join("")}</div></details></div>` : ""}` +
+    `<div class="mx-card mx-drums" data-card="drums" id="${mkid("gc-drums")}"><h4>DRUMS</h4>${gridsHTML("drums")}<details class="mx-more mx-allk"><summary>EVERY DRUM CONTROL</summary>${GSUB.map(([g, l]) => { const ks = GKNOB.filter(m => m.group === g || (g === "drums" && !["tempo", "feel", "levels", "melody"].includes(m.group)));
       if (!ks.length) return ""; const main = ks.filter(m => !gPushPart.has(m.id)), part = ks.filter(m => gPushPart.has(m.id));
-      return `<div class="mx-sub" data-sub="${g}"><h5>${l}</h5><div class="mx-knobs mx-kwrap">${main.map(kw).join("")}</div>${part.length ? `<details class="mx-more"><summary>PUSH EACH PART</summary><div class="mx-knobs mx-kwrap">${part.map(kw).join("")}</div></details>` : ""}</div>`; }).join("")}</div>${beatHTML}</div>`);
+      return `<div class="mx-sub" data-sub="${g}"><h5>${l}</h5><div class="mx-knobs mx-kwrap">${main.map(kw).join("")}</div>${part.length ? `<details class="mx-more"><summary>PUSH EACH PART</summary><div class="mx-knobs mx-kwrap">${part.map(kw).join("")}</div></details>` : ""}</div>`; }).join("")}</details></div>${beatHTML}</div>`);
   // FX (GLITCH is a trick: it lives in TRICKS with TAPE STOP and SPIN BACK)
   // FK: [key, label, tip]; FKS: their ids; FD: defaults. FGROUPS: [card, heading, keys]. FMORE: keys in no group (a newer
   // engine's) go in a MORE card; flab: key -> [label, tip].
@@ -965,31 +975,17 @@ function mountMix(radio, opts = {}) {
         onInput: v => setG({ [k]: ((k === "humanize" || k === "ghosts") && v <= 2 && v / 100 < radio.getGroove()[k] ? 0 : v) / 100 }), onReset: () => setG({ [k]: GD[k] }) }); }
     // the small SONG buttons beside a control put it back to the song's own value (bpm 0 = the song's tempo).
     $$p(".mx-song[data-song]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.song; if (k === "bpm") setG({ bpm: 0 }); else setG({ [k]: GD[k] }); }));
-    // BPM: an LCD you drag up and down (1 BPM per 6 px), [-] [+] that repeat while held, TAP, and SONG
-    // bpmRaw: the unrounded BPM while dragging, so slow drags still accumulate (setBpm rounds it).
-    const num = $p(".mx-num"), lcd = num && num.querySelector(".mx-lcd");
-    let bpmRaw = 0;
+    // BPM: the big dial (below), TAP, and SONG
+    const num = $p(".mx-num");
     // bpmNow(): the BPM shown: the override, else the song's own (rounded, clamped 40..220), else 120.
     const bpmNow = () => { const g = radio.getGroove(); return g.bpm || clamp(Math.round(ownBpm) || 120, 40, 220); };
     const setBpm = v => setG({ bpm: clamp(Math.round(v), 40, 220) });
-    // gesture() (helper above) handles pointer drags with a 2 px dead zone; fineOf() gives a <1 multiplier for fine mode
-    // (modifier key or slow touch), and the LCD shows FINE. Double-tap/click goes back to the song's tempo.
+    // 1.43: the big dials. TEMPO turns from the song's own BPM; KEY and SCALE step through the names, SONG at the far left.
+    const BK = $p('.mx-k[data-key="g-bpmdial"]') ? Knob($p('.mx-k[data-key="g-bpmdial"]'), { min: 40, max: 220, step: 1, def: 120, px: 540, tip: gtip.bpm, fmt: v => String(v), text: v => v + " BPM", onInput: v => setBpm(v), onReset: () => setG({ bpm: 0 }) }) : null;
+    const NOTE = ["SONG", ...NOTES], RK = $p('.mx-k[data-key="g-rootdial"]') ? Knob($p('.mx-k[data-key="g-rootdial"]'), { min: 0, max: 12, step: 1, def: 0, px: 260, tip: "The key everything plays in. All the way left: the song's own", fmt: v => NOTE[v], text: v => v ? NAMES12[v - 1] : "the song's own key", onInput: v => setG({ root: v - 1 }), onReset: () => setG({ root: -1 }) }) : null;
+    const MODES = [{ id: "", name: "SONG" }, ...(GKS.has("mode") ? radio.keyModes() : [])], modeN = v => v ? MODES[v].name.replace(/ \(.*\)$/, "") : "SONG";
+    const MK = $p('.mx-k[data-key="g-modedial"]') ? Knob($p('.mx-k[data-key="g-modedial"]'), { min: 0, max: MODES.length - 1, step: 1, def: 0, px: 380, tip: "The scale. All the way left: the song's own", fmt: modeN, text: v => v ? MODES[v].name : "the song's own scale", onInput: v => setG({ mode: MODES[v].id }), onReset: () => setG({ mode: "" }) }) : null;
     if (num) {
-      gesture(lcd, { dead: 2, down: () => { lcd.focus({ preventScroll: true }); bpmRaw = bpmNow(); }, // focus for the keys below, without scrolling the page mid-drag
-        move: (ddx, ddy, e, g) => { const f = fineOf(e, g); lcd.classList.toggle("fine", f < 1); bpmRaw = clamp(bpmRaw - ddy / 6 * f, 40, 220); if (Math.round(bpmRaw) !== radio.getGroove().bpm) setBpm(bpmRaw); },
-        end: () => lcd.classList.remove("fine"), double: () => setG({ bpm: 0 }) });
-      // keyboard on the LCD (it is an ARIA spinbutton): arrows +-1 (Shift +-5), PageUp/Down +-10, Home/End the limits,
-      // Delete/Backspace = SONG, Enter opens the typed-value editor (editValue).
-      lcd.addEventListener("keydown", e => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
-        if (d != null) setBpm(bpmNow() + d * (e.shiftKey ? 5 : 1)); else if (e.key === "Home") setBpm(40); else if (e.key === "End") setBpm(220);
-        else if (e.key === "Delete" || e.key === "Backspace") setG({ bpm: 0 });
-        else if (e.key === "Enter") editValue(num, bpmNow(), 40, 220, 1, v => { if (v != null) setBpm(v); lcd.focus({ preventScroll: true }); }); else return; e.preventDefault(); });
-      // [-] / [+]: one step on press, then repeat after 400 ms every 60 ms until release (pointerleave/cancel/blur also stop it).
-      for (const b of num.querySelectorAll("[data-d]")) { let t = 0; const d = +b.dataset.d, stop = () => clearTimeout(t);
-        const step = () => setBpm(bpmNow() + d);
-        b.addEventListener("pointerdown", e => { if (e.button) return; step(); t = setTimeout(function rep() { step(); t = setTimeout(rep, 60); }, 400); }); // e.button: ignore right/middle clicks
-        for (const ev of ["pointerup", "pointerleave", "pointercancel", "blur"]) b.addEventListener(ev, stop);
-        b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); step(); } }); }
       // TAP tempo: average interval of the last (up to 5) taps; a gap over 2 s starts a new count.
       let taps = []; num.querySelector("[data-tap]").addEventListener("click", () => { const t = performance.now(); if (taps.length && t - taps[taps.length - 1] > 2000) taps = []; taps.push(t); if (taps.length > 5) taps.shift();
         if (taps.length >= 2) { const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); setBpm(60000 / iv); } });
@@ -998,16 +994,19 @@ function mountMix(radio, opts = {}) {
     const segs = {};
     if ($p('[data-g="meter"]')) segs.meter = Seg($p('[data-g="meter"]'), [["", "SONG", "The song's own time"], ...radio.meters().map(m => [m, m])], v => setG({ meter: v }), "Time signature");
     if ($p('[data-g="feel"]')) segs.feel = Seg($p('[data-g="feel"]'), [["0", "HALF"], ["0.5", "NORMAL"], ["1", "DOUBLE"]], v => setG({ feel: +v }), "Feel");
-    // the key row looks like a piano octave: sharps/flats get mx-blk, naturals mx-wht; "-1" is SONG (the song's own key).
-    if ($p('[data-g="root"]')) { segs.root = Seg($p('[data-g="root"]'), [["-1", "SONG", "The song's own key", "mx-ks"], ...NOTES.map((n, i) => [String(i), n, NAMES12[i], [1, 3, 6, 8, 10].includes(i) ? "mx-blk" : "mx-wht"])], v => setG({ root: +v }), "Key");
-      segs.root.el.classList.add("mx-keys"); }
-    // MODE: a <select> of radio.keyModes() grouped into Major / Minor / Exotic families; "" = the song's own scale.
-    const modeSel = $p('select[data-g="mode"]');
-    if (modeSel) { const FAM = { major: "Major family", lydian: "Major family", mixolydian: "Major family", lyddom: "Major family", minor: "Minor family", dorian: "Minor family", phrygian: "Minor family", locrian: "Minor family", harmonic: "Minor family", melodic: "Minor family" };
-      const o0 = doc.createElement("option"); o0.value = ""; o0.textContent = "Song's scale"; modeSel.appendChild(o0); const gr = {};
-      for (const m of radio.keyModes()) { const f = FAM[m.id] || "Exotic"; if (!gr[f]) { gr[f] = doc.createElement("optgroup"); gr[f].label = f; } const o = doc.createElement("option"); o.value = m.id; o.textContent = m.name; o.dataset.base = m.name; gr[f].appendChild(o); }
-      for (const f of ["Major family", "Minor family", "Exotic"]) if (gr[f]) modeSel.appendChild(gr[f]);
-      modeSel.addEventListener("change", () => setG({ mode: modeSel.value })); }
+    // the touch grids (GRIDS). A drag sets both knobs, once a frame; near the middle of a two-way knob it settles there
+    const G2 = $$p("[data-g2]").map(e0 => { const [card, kx, ky] = GRIDS[+e0.dataset.g2], dot = e0.querySelector(".mx-g2d"), bip = k => !!(GIK[k] && GIK[k].bipolar), home = k => GIK[k] && GIK[k].song && GD[k] < 0 ? .5 : GD[k] || 0; let pid = null, box = null, last = 0, moved = false, p0 = [0, 0], cur = [.5, .5], off = false;
+      const det = (k, v) => { v = clamp(v, 0, 1); return bip(k) && Math.abs(v - .5) < .045 ? .5 : v < .025 ? 0 : v > .975 ? 1 : Math.round(v * 100) / 100; };
+      const go = (x, y) => { const nx = det(kx, x), ny = det(ky, y); if (bip(kx) && nx === .5 && cur[0] !== .5) vib(); cur = [nx, ny]; place(); live(e0, () => setG({ [kx]: cur[0], [ky]: cur[1] })); };
+      const place = () => { dot.style.left = cur[0] * 100 + "%"; dot.style.top = (1 - cur[1]) * 100 + "%"; };
+      const back = () => setG({ [kx]: GD[kx], [ky]: GD[ky] }), xy = e => [(e.clientX - box.left) / box.width, 1 - (e.clientY - box.top) / box.height];
+      e0.addEventListener("pointerdown", e => { if (off || pid !== null || (e.pointerType === "mouse" && e.button)) return; e.preventDefault(); pid = e.pointerId; box = e0.getBoundingClientRect(); moved = false; p0 = [e.clientX, e.clientY]; try { e0.setPointerCapture(pid); } catch (x) {} e0.focus({ preventScroll: true });
+        const t = performance.now(); if (t - last < 300) { last = 0; pid = null; back(); return; } last = t; dragOn(); go(...xy(e)); });
+      e0.addEventListener("pointermove", e => { if (e.pointerId !== pid) return; if (Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 4) { moved = true; last = 0; } if (moved) go(...xy(e)); });
+      for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) e0.addEventListener(ev, e => { if (e.pointerId === pid) { pid = null; dragOff(); } });
+      e0.addEventListener("keydown", e => { const d = { ArrowLeft: [-.05, 0], ArrowRight: [.05, 0], ArrowUp: [0, .05], ArrowDown: [0, -.05] }[e.key]; if (d) { cur = [clamp(cur[0] + d[0], 0, 1), clamp(cur[1] + d[1], 0, 1)]; setG({ [kx]: cur[0], [ky]: cur[1] }); } else if (e.key === "Delete" || e.key === "Backspace") back(); else return; e.preventDefault(); });
+      return { card, paint(g, na) { off = !!na; e0.classList.toggle("na", off); const v = k => g[k] < 0 ? home(k) : g[k]; if (pid === null) { cur = [v(kx), v(ky)]; place(); } const mv = isMoved(g, kx) || isMoved(g, ky); e0.classList.toggle("moved", mv); const t = `${gname(kx)} ${GF[kx] ? GF[kx](Math.round(cur[0] * 100)) : Math.round(cur[0] * 100)}, ${gname(ky)} ${GF[ky] ? GF[ky](Math.round(cur[1] * 100)) : Math.round(cur[1] * 100)}`; e0.setAttribute("aria-valuetext", mv ? t : "as the song is written"); } }; });
+    function gname(k) { return ((GIK[k] && GIK[k].label) || k).toLowerCase(); }
     // the mini tabs (phones): TEMPO · KEY · DRUMS, one card at a time
     const gt = $p("[data-gtabs]"); segs.gtab = Seg(gt, [["tempo", "TEMPO"], ["key", "KEY"], ...(gMelK.length ? [["melody", "MELODY"]] : []), ["drums", "DRUMS"], ...(BT ? [["beat", "BEAT"]] : [])], v => { ui.grooveCard = v; saveUI(); layoutGroove(); resized(); }, "Groove card"); // hooks into the layout code below (layoutGroove, resized)
     // isMoved(g, k): does groove field k differ from its default GD[k] (numbers with a .005 tolerance)?
@@ -1026,21 +1025,16 @@ function mountMix(radio, opts = {}) {
           const sb = $p(`.mx-song[data-song="${k}"]`); if (sb) sb.setAttribute("aria-pressed", String(!isMoved(g, k)));
           // disabled with a "Not on <station>" reason when the station doesn't support that knob's capability (sup.* from grooveSupport)
           const cap = { swing: "swing", length: "length", drums: "drums" }[k]; GKn[k].disable(cap && !sup[cap] ? not : DRUMCARD.has(k) && sup.drums === 0 ? not : MELCARD.has(k) && sup.melody === 0 ? not : ""); }
-        if (num) { const song = !g.bpm; lcd.textContent = song ? (ownBpm ? String(Math.round(ownBpm)) : "SONG") : String(g.bpm); lcd.classList.toggle("song", song);
-          lcd.setAttribute("aria-valuenow", String(g.bpm || Math.round(ownBpm) || 0)); lcd.setAttribute("aria-valuetext", song ? (ownBpm ? `the song's own, ${Math.round(ownBpm)} BPM` : "the song's own") : `${g.bpm} BPM`);
-          num.classList.toggle("moved", g.bpm > 0); num.querySelector('.mx-song[data-song="bpm"]').setAttribute("aria-pressed", String(song));
-          num.classList.toggle("na", !sup.bpm); num.querySelectorAll("button,.mx-lcd").forEach(b => { b.toggleAttribute("disabled", !sup.bpm && b.tagName === "BUTTON"); }); num.title = sup.bpm ? "" : not; } // only buttons get disabled; the LCD stays focusable
+        const key0 = kp ? kp[0].replace("#", "♯").replace(/^([A-G])b$/, "$1♭") : "", dial = (K, moved, v, text, aria, ok, sel) => { if (!K) return; K.set(v); K.state({ moved, song: !moved, text: moved ? null : text, aria: moved ? null : aria }); K.disable(ok ? "" : not); const b = $p(`.mx-song[data-song="${sel}"]`); if (b) { b.setAttribute("aria-pressed", String(!moved)); b.disabled = !ok; } };
+        dial(BK, g.bpm > 0, bpmNow(), ownBpm ? String(Math.round(ownBpm)) : "SONG", ownBpm ? `the song's own, ${Math.round(ownBpm)} BPM` : "the song's own", !!sup.bpm, "bpm"); if (num) num.querySelector("[data-tap]").disabled = !sup.bpm;
+        dial(RK, g.root >= 0, g.root + 1, key0 || "SONG", key0 ? `the song's own, ${key0}` : "the song's own key", sup.key !== 0, "root");
+        dial(MK, !!g.mode, Math.max(0, MODES.findIndex(m => m.id === g.mode)), kp && kp.length > 1 ? kp.slice(1).join(" ").toUpperCase() : "SONG", "the song's own scale", sup.key !== 0, "mode");
+        for (const x of G2) x.paint(g, sup.melody === 0 && x.card === "melody" || sup.drums === 0 && x.card === "drums");
         if (segs.meter) { segs.meter.set(g.meter); const b = segs.meter.btn(""); b.textContent = "SONG" + (own && own.time && sup.meter ? ` (${own.time})` : "");
           segs.meter.disable(sup.meter ? "" : not); segs.meter.el.closest(".mx-row").classList.toggle("moved", !!g.meter); }
         if (segs.feel) { segs.feel.set(String(Math.round(g.feel * 2) / 2)); segs.feel.el.closest(".mx-row").classList.toggle("moved", Math.abs(g.feel - .5) > .01); }
-        if (segs.root) { segs.root.set(String(g.root)); segs.root.btn("-1").textContent = "SONG" + (kp ? ` (${kp[0].replace("#", "♯").replace(/^([A-G])b$/, "$1♭")})` : "");
-          for (let i = 0; i < 12; i++) segs.root.btn(String(i)).classList.toggle("own", !!(kp && PCS[kp[0]] === i));
-          segs.root.disable(sup.key === 0 ? not : ""); segs.root.el.classList.toggle("moved", g.root >= 0); }
-        if (modeSel) { modeSel.options[0].textContent = "Song's scale" + (kp && kp.length > 1 ? ` (${kp.slice(1).join(" ")})` : "");
-          for (const o of modeSel.querySelectorAll("option[data-base]")) o.textContent = o.dataset.base + (kp && kp.length > 1 && o.dataset.base.toLowerCase().replace(/ \(.*\)$/, "") === kp.slice(1).join(" ").toLowerCase() ? " (song)" : "");
-          modeSel.value = g.mode; modeSel.disabled = sup.key === 0; modeSel.closest(".mx-fld").classList.toggle("moved", !!g.mode); }
         // open a collapsed "more" disclosure that hides a moved knob, so a change is never invisible
-        for (const d of $$p(".mx-more")) { if (!d.open && [...d.querySelectorAll(".mx-k")].some(c => c.classList.contains("moved"))) d.open = true; } },
+        for (const d of $$p(".mx-more")) { if (d.querySelector("[data-g2]") || d.closest("[data-card=melody]") || d.classList.contains("mx-allk")) continue; if (!d.open && [...d.querySelectorAll(".mx-k")].some(c => c.classList.contains("moved"))) d.open = true; } },
       reset() { gsave(radio.resetGroove()); this.paint(); },
       moved: () => { const g = radio.getGroove(); return Object.keys(GD).some(k => k !== "gv" && isMoved(g, k)); },
       // keep(ids): 1.34: save those stations' groove as the engine has it now (after a MIX file was imported)
@@ -1304,7 +1298,7 @@ function mountMix(radio, opts = {}) {
     S.perform = { paint() { paintScn(); }, reset() { releaseAll(); xyOff(); if (rollB) rollOff(rollB); radio.perfRoll(0); }, moved: () => false };
   }
   // WHAT PLAYS (1.41): never counts as "moved" (the dot and the MIX light are for the sound)
-  if (SEC.plays) { const P = mountPlays(radio, { plays: $p('[data-sec="plays"] .mx-body'), inst: SEC.inst ? $p('[data-sec="inst"] .mx-body') : null }, plays);
+  if (SEC.plays) { const P = mountPlays(radio, { plays: $p('[data-sec="plays"] .mx-body'), inst: SEC.inst ? $p('[data-sec="inst"] .mx-body') : null }, plays, { Fader, faderHTML, live });
     // the first tab is named for what the station has: genres, shows, or both
     const word = () => { const w = { ptrn: "Genres", cluk: "Genres" }[sid()] || "Shows", t = $p('[data-tab="plays"]'), h = $p('[data-sec="plays"] .mx-acc'); if (t) t.firstChild.data = w; if (h) h.firstChild.data = w.toUpperCase(); };
     S.plays = { paint() { word(); P.paint(); }, reset: () => P.reset("plays"), moved: () => false }; if (SEC.inst) S.inst = { paint() {}, reset: () => P.reset("inst"), moved: () => false }; word(); radio.on && radio.on("station", word); }
@@ -1431,6 +1425,7 @@ function mountMix(radio, opts = {}) {
       else { t.removeAttribute("role"); t.removeAttribute("aria-selected"); t.tabIndex = 0; t.classList.toggle("on", L === "acc" && !!ui.acc[k]); sec.removeAttribute("role"); sec.setAttribute("aria-labelledby", mkid("h-" + k)); }
       sec.toggleAttribute("data-active", k === ui.section); sec.toggleAttribute("data-open", L !== "acc" || !!ui.acc[k]);
       const ab = sec.querySelector(".mx-acc"); if (L === "acc") ab.setAttribute("aria-expanded", String(!!ui.acc[k])); else ab.removeAttribute("aria-expanded"); ab.tabIndex = L === "acc" ? 0 : -1; }
+    if (changed) for (const d of $$p(".mx-allk,[data-card=melody]>.mx-more")) d.open = L !== "tabs";   // 1.43: the single knobs are folded away only on a phone
     layoutGroove();
     return changed; }
   // the EQ canvas measures itself once it is on screen (a hidden drawer has no size), and the faint spectrum runs only while it shows
@@ -1638,6 +1633,17 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mixdrawer[data-layout=tabs]:not([data-more]) :is(.mx-lite,.mx-void,.mx-perfbtn,.mx-resetall,.mx-files){display:none}
 .mixdrawer[data-layout=tabs] .mx-resetall{order:5}
 .mx-car{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.35);font-size:.85rem}.mx-car[hidden]{display:none}.mx-car span{flex:1}.mixdrawer .mx-car .btn{min-height:44px;flex:none}
+/* 1.43: the big dials, the time grid, the touch grids, and the genre and instrument pads */
+.mx-big{display:flex;align-items:center;gap:14px;justify-content:center}.mx-big .mx-num{flex-direction:column;align-items:stretch}.mx-big2{justify-content:space-around;align-items:flex-start}.mx-bigc{display:grid;justify-items:center;gap:8px;flex:1 1 0;min-width:0}
+.mx-k.mx-hero.mx-huge{--ks:3.2;min-width:0}.mx-big2 .mx-k.mx-hero.mx-huge{--ks:2.55}.pl-pad .pl-puck,:is(html.mx-void,html[data-flat]) .pl-pad .pl-puck{background:#fff!important;border:3px solid #111!important;box-shadow:0 0 0 2px #fff,0 2px 8px #000!important;width:38px;height:38px;margin:-19px 0 0 -19px}.pl-pad .pl-puck.idle{opacity:.5}
+.mx-huge .mx-v{min-width:84px;max-width:100%;text-align:center;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mixdrawer .mx-big .mx-num .btn,.mixdrawer .mx-bigc .btn{min-width:76px;min-height:46px}
+.mx-tgrid.mx-seg,.mx-tgrid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}.mx-tgrid>.btn:first-child{grid-column:1/-1}.mixdrawer .mx-tgrid>.btn{min-height:46px;margin:0}.mx-row:has(.mx-tgrid){display:grid;gap:6px}
+.mx-g2s{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.mx-g2{position:relative;height:190px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background-color:#07090d;background-image:linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,.22)),linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,.22)),linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px);background-size:1px 100%,100% 1px,12.5% 25%,12.5% 25%;background-position:50% 0,0 50%,0 0,0 0;background-repeat:no-repeat,no-repeat,repeat,repeat;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair;overflow:hidden}
+.mx-g2l{position:absolute;font:600 11px/1 -apple-system,system-ui,Arial,sans-serif;letter-spacing:.03em;color:#cfd2de;pointer-events:none;font-style:normal}.mx-g2l[data-e=l]{left:8px;top:calc(50% + 7px)}.mx-g2l[data-e=r]{right:8px;top:calc(50% + 7px)}.mx-g2l[data-e=t]{top:8px;left:calc(50% + 7px)}.mx-g2l[data-e=b]{bottom:8px;left:calc(50% + 7px)}
+.mx-g2d{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(143,227,255,.25);border:2px solid #8fe3ff;box-sizing:border-box;pointer-events:none}.mx-g2.moved .mx-g2d{background:#8fe3ff}.mx-g2.na{opacity:.4}.mx-g2:focus-visible{outline:2px solid var(--gold,#e2c86b);outline-offset:2px}
+.pl-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mixdrawer .pl-seg .btn{min-height:44px;font-size:.76rem;letter-spacing:.06em}.mixdrawer .pl-seg .btn[aria-pressed=true]{box-shadow:inset 0 0 0 2px #7fe22a;color:#7fe22a}
+.pl-padw{display:grid;justify-items:center;gap:4px}.pl-pad{width:min(100%,400px);max-width:none}.pl-ptxt{margin:0;min-height:2.6em;font-size:.86rem;line-height:1.3;text-align:center}.pl-pad .mx-pl{font:700 11px/1 -apple-system,system-ui,Arial,sans-serif;letter-spacing:0}
+.pl-faders{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 4px;justify-items:center}.pl-faders .mx-f{min-width:0;width:100%}.pl-faders .mx-f small{font:700 10.5px/1.1 -apple-system,system-ui,Arial,sans-serif;letter-spacing:0;text-align:center}.pl-faders .mx-ft{height:150px}.pl-faders .mx-f.off{opacity:.55}
 /* 1.41 WHAT PLAYS */
 .pl{display:grid;gap:10px;min-width:0}.pl [hidden]{display:none!important}
 .pl-top{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:6px}.mixdrawer .pl-top .btn{min-height:48px;font-size:.78rem;letter-spacing:.06em}.pl-note{margin:0;font-size:.82rem;opacity:.85}

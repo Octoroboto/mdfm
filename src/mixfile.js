@@ -13,6 +13,7 @@
 //   station     the station that was on (an id, e.g. "ptrn")
 //   types       { stationId: { switchKey: on } }: every station's "What plays" switches (MDFM 99.9's are its setTypes keys)
 //   instruments { instrumentKey: on }: the instrument pool MDFM 99.9, PTRN and CLUK pick from
+//   genreMix, instMix { family: 0..1 }: how often each genre family plays on PTRN, and how much of each instrument family (1.43)
 //   sound, eq, fx   the SOUND settings, the parametric EQ and the effects (every station)
 //   original    ORIGINAL (the mix bypass) was on; underwater: UNDERWATER was on
 //   stations    { stationId: { style: {w, lanes}, groove, beat } }: each station's style matrix, groove & key and BEAT
@@ -34,6 +35,7 @@ function mixSnapshot(radio, { name = "", types = null } = {}) {
   for (const id of ids) { const t = id === "mdfm" && has("getTypes") ? radio.getTypes() : has("getStationTypes") ? radio.getStationTypes(id) : null;
     if (t && Object.keys(t).length) o.types[id] = { ...t, ...(mxfObj(types && types[id]) || {}) }; }
   if (has("getInstruments")) o.instruments = radio.getInstruments();
+  if (has("getGenreWeights")) { o.genreMix = radio.getGenreWeights(); o.instMix = radio.getInstrumentWeights(); }   // 1.43: the genre and instrument pads
   if (has("getSound")) o.sound = radio.getSound();
   if (has("getEq")) o.eq = radio.getEq();
   if (has("getFx")) o.fx = radio.getFx();
@@ -162,6 +164,7 @@ function mixApply(radio, data, { crossmix = 4, emit = () => {}, onFrame = null }
   const switches = () => { const T = mxfObj(d.types) || {};
     for (const id of avail) { const t = mxfObj(T[id]); if (!t) continue; if (id === "mdfm" && has("setTypes")) radio.setTypes(t); else if (has("setStationTypes")) radio.setStationTypes(id, t); }
     if (mxfObj(d.instruments) && has("setInstruments")) radio.setInstruments(d.instruments);
+    if (has("setGenreWeights")) { if (mxfObj(d.genreMix)) radio.setGenreWeights(d.genreMix); if (mxfObj(d.instMix)) radio.setInstrumentWeights(d.instMix); }
     if (typeof d.original === "boolean" && has("setMixBypass") && !!radio.isMixBypass() !== d.original) radio.setMixBypass(d.original);
     emit("mixfile", { phase: "switch", name, station: target, crossmix: secs, types: T, instruments: mxfObj(d.instruments) || {} }); };
   emit("mixfile", { phase: "start", name, station: target, crossmix: secs });

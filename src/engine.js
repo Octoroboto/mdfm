@@ -1181,7 +1181,8 @@ function motifGen(base,deg,dens,half,len,start,lo=-2,hi=9){ // a melody: len bar
 // recent); from the pool of style names (MDFM_STY; PTRN passes its own); recent the list of recent picks (mutated).
 // Returns the song object s (after songMeterPick and snareVar); it has no buses or start time until setupSong.
 function makeSong(force,from=MDFM_STY,recent=recentStyles){
-  let name=force; if(!name){ const all=from, fresh=all.filter(n=>!recent.includes(n)), pool=fresh.length?fresh:all;   // weighted: ballads and DJ sets come up less often
+  let name=force; if(!name&&from!==MDFM_STY&&(name=genwPick(from,recent))){ recent.push(name); if(recent.length>4) recent.shift(); }   // 1.43: the genre pad
+  if(!name){ const all=from, fresh=all.filter(n=>!recent.includes(n)), pool=fresh.length?fresh:all;   // weighted: ballads and DJ sets come up less often
     let r=R()*pool.reduce((a,n)=>a+(STY[n].w??1),0); name=pool[pool.length-1]; for(const n of pool){ if((r-=STY[n].w??1)<=0){ name=n; break; } }
     recent.push(name); if(recent.length>4) recent.shift(); }
   // root: MIDI 36..47 (C2..B2, the bass register); bpm within the genre's range +-2; major when the scale's 3rd is 4 semitones
@@ -3528,7 +3529,10 @@ const PTRN_GENRES=[["house","House","Electronic","HOUSE"],["techno","Techno","El
   ["lofi","Lo-fi","Chill","LO-FI"],["triphop","Trip-hop","Chill","TRIP-HOP"],["ambient","Ambient","Chill","AMBIENT"],["country","Country","Country & folk","COUNTRY"],["folk","Folk","Country & folk","FOLK"],
   ["darkwave","Darkwave","Goth & dark","DARKWAVE"],["gothrock","Gothic rock","Goth & dark","GOTHIC ROCK"],["witchhouse","Witch house","Goth & dark","WITCH HOUSE"],["ethereal","Ethereal wave","Goth & dark","ETHEREAL WAVE"],["darksynth","Dark synth-pop","Goth & dark","DARK SYNTH-POP"],
   ["frenchhouse","French house","Pop & dance","FRENCH HOUSE"],["eurodance","'90s Eurodance","Pop & dance","EURODANCE"],["tropical","Tropical house","Pop & dance","TROPICAL HOUSE"],
-  ["nudisco","Nu-disco","Pop & dance","NU-DISCO"],["futurehouse","Future house","Pop & dance","FUTURE HOUSE"]];   // 1.37: phonk (with the hip-hop) and a Pop & dance family   // 1.32: goth
+  ["nudisco","Nu-disco","Pop & dance","NU-DISCO"],["futurehouse","Future house","Pop & dance","FUTURE HOUSE"],
+  // 1.43: more dance and pop
+  ["hyperpop","Hyperpop","Pop & dance","HYPERPOP"],["dancepop","Dance-pop","Pop & dance","DANCE-POP"],["kpop","K-pop","Pop & dance","K-POP"],["futurebass","Future bass","Pop & dance","FUTURE BASS"],
+  ["deephouse","Deep house","Pop & dance","DEEP HOUSE"],["proghouse","Progressive house","Pop & dance","PROGRESSIVE HOUSE"],["hardstyle","Hardstyle","Pop & dance","HARDSTYLE"],["jersey","Jersey club","Pop & dance","JERSEY CLUB"]];   // 1.37: phonk (with the hip-hop) and a Pop & dance family   // 1.32: goth
 const X16="................", F4="x...x...x...x...";   // an empty bar; four on the floor
 // PTRN's genres in STY (fields as in STY's header), plus ones only they use:
 // sw8: swing the 8ths (not the 16ths); nohats / nodrums: no hats / no drums; perc2: a PERCX part on every step;
@@ -3637,12 +3641,64 @@ Object.assign(STY,{
     snare:"snare",clap:1,bass:"thumbpop",chords:"discostr",pad:"none",lead:"ssaw",leadFrom:2,octLead:74,feel:"four",fam:{chords:["discostr","discostr","rhodesoff","clav"],lead:["ssaw","brass1","rhodesline","fhpluck"],pad:["none","strings","warm"]},meters:[]},
   "FUTURE HOUSE":{lvl:.67,bpm:[124,128],sw:[.5,.52],scales:[AE,DO,PH],mode:"min",voicing:"triad",K:[F4,"x...x...x...x..x"],S:[["....x.......x..."]],H:["..x...x...x...x.","x.x.x.x.x.x.x.x."],O:[""],P:["...x..x....x..x.",""],perc:"snap",
     snare:"clap",clap:0,bass:"bounce",chords:"fhpluck",pad:"none",lead:"fhpluck",leadFrom:2,octLead:74,feel:"four",fam:{chords:["fhpluck","fhpluck","stab1"],lead:["fhpluck","chop","ssaw"],pad:["none","pad"]},meters:[]},
+  /* 1.43: more dance and pop, from the sounds above.
+     - HYPERPOP: very fast and bright, a blown-out sliding 808, supersaws, chipped-up vocals, stuttering hats, big major hooks.
+     - DANCE-POP: four on the floor, octave bass, piano stabs, a sung hook, claps, a crash at every section.
+     - K-POP: a syncopated kick, a bouncy bass, plucks against a supersaw, a sung lead, a pre-chorus that holds back.
+     - FUTURE BASS: half time, wide supersaw chords that swell, chopped vocals, warm pads, 808s.
+     - DEEP HOUSE: soft and jazzy: electric piano on the offbeats, sub bass, vibes, dusty hats.
+     - PROGRESSIVE HOUSE: long builds: arpeggios, a rolling bass, a supersaw hook, wide pads.
+     - HARDSTYLE: 150, a hard kick on every beat with an offbeat bass, minor supersaw anthems.
+     - JERSEY CLUB: the five-kick bounce (x...x...x..x..x.), chopped vocals, claps, stabs, an 808. */
+  "HYPERPOP":{lvl:.6,bpm:[152,170],sw:[.5,.5],scales:[MA,MA,LYD],mode:"maj",voicing:"triad",K:["x.....x...x.....","x..x..x...x..x..",F4],S:[["....x.......x..."],["....x..x....x..."]],H:["x.x.xrx.x.x.x3x.","xrx.x.x.xrx.xrx3","x.x.x.x.x.x.x.x."],O:["......o.......o.",""],P:["..x..x....x..x..",""],perc:"snap",
+    snare:"clap",clap:1,bass:"808",slide:.35,heavy808:1,chords:"supersaw",pad:"none",lead:"chop",leadFrom:0,octLead:79,crashBar:1,feel:"back",fam:{chords:["supersaw","supersaw","chiparp","pluckarp"],lead:["chop","chop","ssaw","chip","vox"],pad:["none","choir","pad"]},
+    progs:{maj:[[3,4,2,5],[3,4,5,2],[0,4,5,3],[5,3,0,4]]},meters:[]},
+  "DANCE-POP":{lvl:.9,bpm:[118,128],sw:[.5,.52],scales:[MA,AE,MA],mode:"any",voicing:"triad",K:[F4,"x...x...x...x.x."],S:[["....x.......x..."]],H:["..x...x...x...x.","x.x.x.x.x.x.x.x."],O:["..o...o...o...o.",""],P:["......x.......x.",""],perc:"tamb",
+    snare:"clap",clap:0,bass:"octave",chords:"pianostab",pad:"pad",lead:"vox",leadFrom:0,octLead:74,crashBar:1,feel:"four",fam:{chords:["pianostab","pluckarp","supersaw","fhpluck"],lead:["vox","vox","ssaw","pluck","chop"],pad:["pad","strings","warm"]},
+    progs:{maj:[[0,4,5,3],[5,3,0,4],[3,0,4,5]],min:[[0,5,2,6],[0,3,5,6],[5,6,0,0]]},meters:[]},
+  "K-POP":{lvl:.74,bpm:[104,128],sw:[.5,.54],scales:[AE,MA,DO],mode:"any",voicing:"ext",K:["x..x......x.....","x.....x.x.....x.","x..x..x...x..x.."],S:[["....x.......x..."],["....x.......x..x"]],H:["x.x.x.x.x.x.x.x.","x.xrx.x.x.x.x3x."],O:["..............o.",""],P:["..x...x...x...x.","...x..x....x..x."],perc:"snap",
+    snare:"clap",clap:1,bass:"bounce",chords:"pluckarp",pad:"strings",lead:"vox",leadFrom:0,octLead:76,crashBar:1,feel:"back",fam:{chords:["pluckarp","supersaw","fhpluck","discostr","stab1"],lead:["vox","ssaw","brass1","chop","pluck"],pad:["strings","pad","none"]},
+    progs:{maj:[[3,4,2,5],[0,2,3,4],[3,2,1,0]],min:[[5,6,0,2],[0,5,3,4],[3,4,0,5]]},meters:[]},
+  "FUTURE BASS":{lvl:.7,bpm:[140,156],half:1,sw:[.5,.52],scales:[MA,AE],mode:"any",voicing:"ext",K:["x.........x.....","x.....x...x..x..","x..x......x....."],S:[["........x......."]],H:["x.x.x.x.x.x.x.x.","x.x.xrx.x.x.x3xr"],O:["","......o........."],P:["...x..x....x..x.",""],perc:"snap",
+    snare:"big",clap:1,bass:"808",slide:.15,chords:"supersaw",pad:"warm",lead:"chop",leadFrom:2,octLead:76,crashBar:1,feel:"half",fam:{chords:["supersaw","supersaw","pluckarp"],lead:["chop","chop","fhpluck","pluck","bell"],pad:["warm","pad","choir"]},
+    progs:{maj:[[3,4,5,2],[3,4,2,5],[0,4,5,3]],min:[[5,6,0,2],[5,6,4,0]]},meters:[]},
+  "DEEP HOUSE":{lvl:1.1,bpm:[119,124],sw:[.52,.57],scales:[DO,AE],mode:"min",voicing:"ext",kv:.85,K:[F4],S:[["....x.......x..."]],H:["..x...x...x...x.","x.xxx.xxx.xxx.xx"],O:["..o...o...o...o."],P:["...x.......x.x..","......x..x......"],perc:"rim",
+    snare:"clap",clap:0,bass:"offbeat",chords:"rhodesoff",pad:"warm",lead:"vibes",leadFrom:4,octLead:72,shaker:1,feel:"four",fam:{chords:["rhodesoff","rhodesoff","organ","stab1"],lead:["vibes","sax","chop","rhodesline"],pad:["warm","pad","none"]},
+    progs:{min:[[0,3,0,3],[0,0,3,4],[0,5,3,4]]},meters:[]},
+  "PROGRESSIVE HOUSE":{lvl:.98,bpm:[124,129],sw:[.5,.5],scales:[MA,AE],mode:"any",voicing:"triad",K:[F4],S:[["....x.......x..."]],H:["..x...x...x...x.","x.x.x.x.x.x.x.x."],O:["..o...o...o...o."],P:[""],perc:"",
+    snare:"clap",clap:0,bass:"roll",chords:"pluckarp",pad:"strings",lead:"ssaw",leadFrom:2,octLead:76,crashBar:1,feel:"four",fam:{chords:["pluckarp","supersaw","supersaw"],lead:["ssaw","ssaw","pluck","vox"],pad:["strings","pad","warm"]},
+    progs:{maj:[[0,4,5,3],[5,3,0,4],[3,5,4,0]],min:[[0,5,2,6],[5,2,6,0]]},meters:[]},
+  "HARDSTYLE":{lvl:.77,bpm:[148,154],sw:[.5,.5],scales:[HM,AE],mode:"min",voicing:"triad",kv:1.25,K:[F4],S:[["....x.......x..."]],H:["..x...x...x...x."],O:["..o...o...o...o."],P:[""],perc:"",
+    snare:"clap",clap:1,bass:"offbeat",chords:"supersaw",pad:"choir",lead:"ssaw",leadFrom:0,octLead:76,crashBar:1,feel:"four",fam:{chords:["supersaw","supersaw","stab1"],lead:["ssaw","ssaw","saw"],pad:["choir","strings","none"]},
+    progs:{min:[[0,5,2,6],[0,5,6,4],[0,3,5,4]]},meters:[]},
+  "JERSEY CLUB":{lvl:.72,bpm:[132,142],sw:[.5,.52],scales:[AE,DO,MA],mode:"any",voicing:"triad",K:["x...x...x..x..x."],S:[["....x.......x..."],[X16,"..............x."]],H:["x.x.x.x.x.x.x.x.",X16],O:[""],P:["..x...x...x...x.","......x..x..x..."],perc:"snap",
+    snare:"clap",clap:0,bass:"808",slide:.1,chords:"stab1",pad:"none",lead:"chop",leadFrom:0,octLead:74,feel:"back",fam:{chords:["stab1","pianostab","pluckarp","rhodesoff"],lead:["chop","chop","bell","fhpluck"],pad:["none","pad"]},meters:[]},
 });
 // the copied MDFM genres keep their MDFM family (meter, key-change and kick-duck rules)
 Object.assign(STYLE_FAM,{"BOOM BAP":"soul","TRAP":"trap","DRILL":"trap","G-FUNK":"dance","R&B":"soul","AFROBEATS":"dance","LO-FI":"soul",
   "DARKWAVE":"goth","GOTHIC ROCK":"goth","WITCH HOUSE":"goth","ETHEREAL WAVE":"goth","DARK SYNTH-POP":"goth",
   "PHONK":"trap"});   // 1.37: phonk takes MDFM's trap rules (the 808 kits, the kick dips only the bass); the Pop & dance genres keep their PTRN family   // 1.32: the goth genres take MDFM's goth rules (key change, odd meters, the goth instrument pools)
 // PTRN_KEY: STY name -> its PTRN_GENRES row; PTRN_LEVEL: the station's trim into pre
+/* 1.43: PTRN's genres as the lists and the genre pad show them: ten families, by how they'd sit in a DJ's crate. Only for
+   show and for the weights below: each genre keeps its old family (PTRN_GENRES' third field) for its kits, basses and ducking,
+   so nothing sounds different. [id, name, short name for the pad, genre ids] */
+const PTRN_FAMS=[["house","House & disco","HOUSE",["house","deephouse","proghouse","frenchhouse","tropical","futurehouse","electrohouse","nudisco","disco"]],
+  ["rave","Techno & rave","RAVE",["techno","trance","eurodance","hardstyle","hardhouse","garage","jersey"]],
+  ["bass","Bass & breaks","BASS",["dnb","dubstep","futurebass","bigbeat","breaks","funkbreaks","acidbreaks","ravebreaks","electro"]],
+  ["pop","Pop & synth","POP",["dancepop","hyperpop","kpop","indie","synthpop","synthwave","chiptune"]],
+  ["hiphop","Hip-hop & R&B","HIP-HOP",["boombap","trap","drill","gfunk","rnb","phonk"]],
+  ["chill","Chill","CHILL",["lofi","triphop","ambient"]],
+  ["soul","Jazz, funk & soul","SOUL",["jazz","bossa","funk","blues","gospel"]],
+  ["latin","Latin & Caribbean","LATIN",["reggaeton","salsa","reggae","dancehall","afrobeats"]],
+  ["rock","Rock & country","ROCK",["rock","punk","metal","country","folk"]],
+  ["goth","Goth & dark","GOTH",["darkwave","gothrock","witchhouse","ethereal","darksynth"]]];
+const PTRN_FAM_OF=Object.fromEntries(PTRN_FAMS.flatMap(f=>f[3].map(g=>[g,f])));
+/* GENW: how often each family plays on PTRN, 0..1 against the others (1 for all: every genre as likely as any other, as before).
+   With any of them moved, makeSong picks the family first, by these, then a genre of it that hasn't just played. */
+const GENW=Object.fromEntries(PTRN_FAMS.map(f=>[f[0],1])); const genwOn=()=>Object.values(GENW).some(v=>v<.995);
+// genwPick(from, recent): a genre from the pool by GENW, or null when it doesn't apply (weights untouched, or nothing left)
+function genwPick(from,recent){ if(!genwOn()) return null; const by={}; for(const n of from){ const g=PTRN_KEY[n], f=g&&PTRN_FAM_OF[g[0]]; if(!f) return null; if(GENW[f[0]]>.005) (by[f[0]]||(by[f[0]]=[])).push(n); }
+  const k=wpick(Object.fromEntries(Object.keys(by).map(f=>[f,GENW[f]]))); if(!k) return null; const L=by[k], last=recent[recent.length-1], fresh=L.filter(n=>!recent.includes(n)), ok=fresh.length?fresh:L.filter(n=>n!==last); return pick(ok.length?ok:L); }
 const PTRN_KEY=Object.fromEntries(PTRN_GENRES.map(g=>[g[3],g])), PTRN_LEVEL=1;
 // ptrnTypes: PTRN's Settings switches (each genre id, and tags); all on
 const ptrnTypes=Object.fromEntries([...PTRN_GENRES.map(g=>[g[0],true]),["tags",true]]);
@@ -3861,7 +3917,25 @@ const poolOn=(cat,id)=>{ const e=poolEntry(cat,id); return !e||(INSTR[e[0]]!==fa
 // off in Settings: another the genre likes, else anything that's on in that category, else (everything off) the genre's own
 // poolFix(cat, id, cands, own): id if it's on; else a pick (R()) from cands that are on; else anything on in the
 // category; else own (the genre's own) or id
-function poolFix(cat,id,cands,own){ if(poolOn(cat,id)) return id; const c=[...new Set(cands)].filter(x=>x!==id&&poolOn(cat,x)); if(c.length) return pick(c);
+function poolFix(cat,id,cands,own){ return instwSwap(cat,poolFix0(cat,id,cands,own)); }
+/* 1.43: INSTRUMENT families, by the music each sound belongs to, and INSTW, how much of each to use (0..1; 1 for all: the
+   song's own picks). A song's pick from a family turned down is swapped, that often, for one of the same part (keys for keys)
+   from families turned up. */
+const INST_FAMS=[["club","Club synths","CLUB",["keys_saw","keys_hhstab","keys_estab","keys_rave","lead_saw","lead_ssaw","lead_square","lead_acid","bass_synth","bass_fm","bass_acid","bass_acidline","bass_hh","bass_reese","bass_wobble","bass_electro","pad_synth","kit_punch"]],
+  ["pop","Pop plucks & voices","POP",["keys_pluck","keys_fhpluck","keys_filterloop","keys_discostr","lead_pluck","lead_fhpluck","lead_vox","lead_chop","lead_fm","bass_bounce","bass_rubber","bass_thumbpop"]],
+  ["hiphop","Hip-hop","HIP-HOP",["kit_boom","kit_dusty","bass_808","bass_sub","lead_whistle","lead_cowbell","keys_suitcase","lead_suitcase","pad_warm"]],
+  ["soul","Jazz & soul","SOUL",["keys_piano","keys_ep","keys_organ","keys_wurli","keys_clav","keys_jazz","keys_scratch","keys_bstab","keys_upiano","lead_piano","lead_ep","lead_vibes","lead_sax","lead_horns","bass_slap","bass_upright","kit_classic"]],
+  ["world","World & acoustic","WORLD",["keys_nylon","keys_montuno","keys_skank","keys_strum","keys_marimba","keys_kalimba","lead_flute","lead_harm","lead_melodica","lead_marimba","lead_kalimba","lead_koto","lead_fiddle"]],
+  ["rock","Guitars","GUITAR",["keys_guitar","keys_chime","lead_tele","lead_gtr","bass_riff","bass_postpunk"]],
+  ["dream","Strings & bells","DREAM",["keys_bells","keys_harp","keys_celesta","keys_felt","lead_bell","lead_celesta","lead_harp","lead_felt","pad_strings","pad_choir"]],
+  ["retro","8-bit","8-BIT",["keys_chip","lead_chip"]]];
+const INST_FAM_OF=Object.fromEntries(INST_FAMS.flatMap(f=>f[3].map(k=>[k,f[0]]))), INSTW=Object.fromEntries(INST_FAMS.map(f=>[f[0],1]));
+const instwOf=e=>{ const f=e&&INST_FAM_OF[e[0]]; return f?INSTW[f]:1; };
+// instwSwap(cat, id): id, or its stand-in. Draws R() only when a family has been moved, so songs are as they were otherwise.
+function instwSwap(cat,id){ if(!Object.values(INSTW).some(v=>v<.995)||!id||id==="none") return id; const e=poolEntry(cat,id), w=instwOf(e); if(!e||R()<w) return id;
+  const L={}; for(const p of POOL) if(p[2]===cat&&!poolGone(p)&&INSTR[p[0]]!==false&&instwOf(p)>w+.01){ const x=p[4].find(i=>cat!=="bass"||i==="synth"||(BASSK[i]&&i!=="finger")); if(x) L[x]=Math.pow(instwOf(p),2); }
+  return wpick(L)||id; }
+function poolFix0(cat,id,cands,own){ if(poolOn(cat,id)) return id; const c=[...new Set(cands)].filter(x=>x!==id&&poolOn(cat,x)); if(c.length) return pick(c);
   const any=POOL.filter(p=>p[2]===cat&&INSTR[p[0]]!==false).map(p=>p[4][0]); return any.length?pick(any):(own||id); }
 // XTRA: the 1.23 leads that sometimes stand in for a song's lead (makeSong)
 const XTRA={lead:["fmlead","sqlead","vibes"]};
@@ -3874,9 +3948,9 @@ const KIT_W={trap:{boom:.45,classic:.3,dusty:.15,punch:.1},soul:{dusty:.4,classi
   Chill:{dusty:.6,classic:.4},"Rock & pop":{punch:.4,classic:.6},"Jazz, funk & soul":{classic:.6,dusty:.25,punch:.15},"Latin & Caribbean":{classic:.5,punch:.3,boom:.2},"Country & folk":{classic:.8,dusty:.2},"Pop & dance":{punch:.5,classic:.35,boom:.15}};   // 1.37: Pop & dance
 const BASS_W={trap:{synth:.5,sub:.35,fm:.15},soul:{synth:.55,sub:.3,fm:.15},Electronic:{synth:.35,acid:.3,fm:.2,sub:.15},Chill:{synth:.6,sub:.4},"Pop & dance":{synth:.5,fm:.25,sub:.25}};   // 1.37: Pop & dance
 // kitFor(name) / bassFor(name): the song's kit and bass sound, by its family's weights, among those switched on (R())
-function kitFor(name){ const w={...(KIT_W[familyOf(name)]||{classic:.45,punch:.3,boom:.1,dusty:.15})}; for(const k in w) if(!poolOn("kit",k)) delete w[k]; return wpick(w)||"classic"; }
+function kitFor(name){ const w={...(KIT_W[familyOf(name)]||{classic:.45,punch:.3,boom:.1,dusty:.15})}; for(const k in w) if(!poolOn("kit",k)) delete w[k]; return instwSwap("kit",wpick(w)||"classic"); }
 function bassFor(name){ const b=STY[name]&&STY[name].bass; if(BASSX[b]&&b!=="offbeat"&&b!=="roll") return "synth";   // walking, reggae and country lines keep their own tone
-  const w={...(BASS_W[familyOf(name)]||{synth:.5,sub:.2,fm:.15,acid:.15})}; for(const k in w) if(!poolOn("bass",k)) delete w[k]; return wpick(w)||"synth"; }
+  const w={...(BASS_W[familyOf(name)]||{synth:.5,sub:.2,fm:.15,acid:.15})}; for(const k in w) if(!poolOn("bass",k)) delete w[k]; return instwSwap("bass",wpick(w)||"synth"); }
 // bass sounds (M.bass hands over to these)
 // BASSK: the bass sounds M.bass hands over to (s.bassKit), each (s, t, m, dur, v, prev); prev glides into m.
 // sub: a sine and its octave, saturated, an octave down unless that's under 41 Hz
@@ -5944,7 +6018,7 @@ let carWant=false, CAR=null;
 let carApi=null;   // the public radio object (setCar's this), for carSig
 // carSig(): everything that shapes a song on this station (its switches, the instruments, the whole mix) as one string.
 // The native player can hold several songs, so a change here throws the waiting ones away and makes new ones (carTick).
-function carSig(){ if(!carApi||typeof mixSnapshot!=="function") return ""; const x=mixSnapshot(carApi); return JSON.stringify([x.types&&x.types[station],x.instruments,x.sound,x.eq,x.fx,x.original,x.stations&&x.stations[station]]); }
+function carSig(){ if(!carApi||typeof mixSnapshot!=="function") return ""; const x=mixSnapshot(carApi); return JSON.stringify([x.genreMix,x.instMix,x.types&&x.types[station],x.instruments,x.sound,x.eq,x.fx,x.original,x.stations&&x.stations[station]]); }
 let carN=0;   // 1.40: numbers every song handed to opts.carOut, for as long as the page is open (a number is never reused)
 const carOk=id=>!!CAR_IDS[id];
 // carGain(): the queue's level. Songs are rendered at full volume, so playback scales them by the volume knob (at most 1,
@@ -6398,7 +6472,14 @@ return {
   beatNow(id){ return beatNow(id||station); },   // {step, bar, song:{k..p: 16 booleans}, play:{...}|null}
   setGroove(vals,id){ return setGroove(id||station,vals); },
   resetGroove(id){ return setGroove(id||station,GROOVE_UI); },
-  stationTypeList(id){ return (STATION_TYPES[id]||[]).map(x=>[...x]); },
+  // 1.43: PTRN's come in its ten families (PTRN_FAMS), in their order, the tags last
+  stationTypeList(id){ const L=(STATION_TYPES[id]||[]).map(x=>[...x]); if(id!=="ptrn") return L; const at=x=>{ const i=PTRN_FAMS.findIndex(f=>f[3].includes(x[0])); return i<0?9999:i*20+PTRN_FAMS[i][3].indexOf(x[0]); };
+    return L.map(x=>{ const f=PTRN_FAM_OF[x[0]]; if(f) x[2]=f[1]; return x; }).sort((a,b)=>at(a)-at(b)); },
+  // genreFamilies() / instrumentFamilies(): [[id, name, short, [keys]]]. get/setGenreWeights and get/setInstrumentWeights: {id: 0..1},
+  // how often a family plays (PTRN) and how much its instruments are used (MDFM, PTRN and CLUK). From the next song.
+  genreFamilies(){ return PTRN_FAMS.map(f=>[f[0],f[1],f[2],[...f[3]]]); }, instrumentFamilies(){ return INST_FAMS.map(f=>[f[0],f[1],f[2],[...f[3]]]); },
+  getGenreWeights(){ return {...GENW}; }, setGenreWeights(o){ for(const k in GENW) if(o&&Number.isFinite(+o[k])) GENW[k]=clamp01(+o[k]); return {...GENW}; },
+  getInstrumentWeights(){ return {...INSTW}; }, setInstrumentWeights(o){ for(const k in INSTW) if(o&&Number.isFinite(+o[k])) INSTW[k]=clamp01(+o[k]); return {...INSTW}; },
   /* 1.33: the lines scripts/render-tags.mjs records for browsers: [{kind, text, genre?}] (IDs, drops and jokes as written;
      two genre lines per PTRN genre; lines with {bpm}, {key}, {time} or {clock} are live-only) and the voices to use */
   tagScript(){ const L=[]; for(const k of ["id","drop","joke"]) for(const text of TAG_TXT[k]) L.push({kind:k,text});

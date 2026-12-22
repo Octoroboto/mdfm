@@ -26,7 +26,7 @@ test("the genres are in PTRN's Settings list, in their families, switched on", (
   const { r } = sim(), L = r.stationTypeList("ptrn"), by = Object.fromEntries(L.map(x => [x[0], x]));
   for (const [k, label] of Object.entries(NEW)) { assert.ok(by[k], k); assert.equal(by[k][1], label); }
   assert.equal(by.phonk[2], "Hip-hop & R&B");
-  for (const k of ["frenchhouse", "eurodance", "tropical", "nudisco", "futurehouse"]) assert.equal(by[k][2], "Pop & dance");
+  for (const [k, f] of Object.entries({ frenchhouse: "House & disco", tropical: "House & disco", nudisco: "House & disco", futurehouse: "House & disco", eurodance: "Techno & rave" })) assert.equal(by[k][2], f);   // 1.43: the lists' own families
   const on = r.getStationTypes("ptrn"); for (const k of Object.keys(NEW)) assert.equal(on[k], true, k + " on by default");
   done();
 });
