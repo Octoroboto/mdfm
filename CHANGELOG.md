@@ -2,6 +2,19 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.40.0 (2026-12-22, Rob)
+- **CAR plays PTRN's tags again.** Each PTRN song gets up to three, made first and rendered into the song: the song's own (genre, key or BPM), then an ID, a drop or a joke. Apps write and speak them fresh; browsers use the recorded clips. The "It's 9:41" line is left out, since the song plays minutes later.
+- **For the iPhone app: CAR can hand its finished songs to the phone's own player** (`setProviders({carOut})`, reports through `radio.carState()`), so music can go on with the screen locked. The page's own audio rests while the phone plays, and SKIP, volume, now playing, the meters and Save still work.
+- **PERFORM's pads play for as long as you hold them, and sound the moment you touch them.** Every tap used to wait for the next 16th note and play one fixed-length note.
+  - KEYS, PAD and BRASS hold the chord and follow the song's changes. BASS and LEAD keep playing notes, as busy as GROOVE's BUSY knob. The drums and STAB repeat in time. CRASH rings.
+  - Any number of pads at once, by finger or by key (1-8, Q W E R). Letting go fades the sound quickly; a quick tap still gets a musical length.
+  - PAD speaks in 90 ms under a finger, instead of swelling in over a second.
+  - **New SNAP button** (off at first, remembered): on, every tap waits for the next 16th again, so it lands exactly on the beat.
+  - If a pad can't play (SOUND off, or the iPhone app's CAR songs playing), the PLAY row says why.
+  - Engine: `perfHold(id, {rec, snap})` and `perfRelease(handle)`. `perfPad` works as before.
+- A CAR song that fails to render is tried again after a short wait, instead of straight away.
+- **MedDev Receiver 1.15.0:** the skins' textures are images now, which should make skins much faster on iPhone and iPad.
+
 ## 1.39.0 (2026-10-28, Rob)
 - **More clicks fixed** (Rob heard them on "Basement Drift": punchy kit, sub bass, organ, celesta, bells, choir).
   - **The kick's bass duck** dropped the bass bus to half in one sample on every kick (a click on any sustained bass, the sub bass worst). The bus duck did the same. Both now dip over 5 ms, and a duck that would land inside the last one's recovery is skipped.

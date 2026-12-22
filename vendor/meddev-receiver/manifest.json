@@ -1,17 +1,17 @@
 {
   "name": "meddev-receiver",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "files": {
     "receiver.css": {
-      "sha256": "18df2486ad9b2e2cf9a62fd86c6603f632f8503d3da1b5ce3ff340fe0c5954a6",
-      "bytes": 623037
+      "sha256": "0bcb914ff9659996399debf40e545075bb41179d59fdf0c3de69f958dfb7c3f2",
+      "bytes": 895883
     },
     "receiver.js": {
-      "sha256": "8f7866e8806f8898b76e6b3283c03d38d76c795cddd88344c6df081e75e3dc75",
+      "sha256": "fda6b5d9d06b3592378a8e81c6f631be5884d3be7c051d2423fe86b667906698",
       "bytes": 129678
     },
     "skins.json": {
-      "sha256": "746efce2fd5d66de08099a810e45e2a3027b5a6e62b9c846e7951021edb319c3",
+      "sha256": "319242e7095360a57e0bf89fef3a8470108337f9e1a27131b0209b41cf060c26",
       "bytes": 6806894
     }
   },

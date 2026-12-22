@@ -1,12 +1,12 @@
 {
   "name": "mdfm",
-  "version": "1.39.0",
-  "receiver": "1.14.1",
+  "version": "1.40.0",
+  "receiver": "1.15.0",
   "files": {
     "mdfm.iife.js": {
       "path": "dist/mdfm.iife.js",
-      "bytes": 2429213,
-      "sha256": "cb8a9cfff53bfc26e3212785d284b9dab42b7ae77dd935bfc4b72b92096431b6"
+      "bytes": 2444065,
+      "sha256": "b9a401597a5024a5bdbf64c11b62bd26f38e30fa2611014bc4fa14d24868c832"
     },
     "types.js": {
       "path": "skin/types.js",
@@ -20,8 +20,8 @@
     },
     "radio-wire.js": {
       "path": "skin/radio-wire.js",
-      "bytes": 41308,
-      "sha256": "95cd68e2f4afe9ada7d44e753af0c85cade67ce283a63bb529c3e0c5cd017ef1"
+      "bytes": 42010,
+      "sha256": "92b5dfa045e5b7c39733488f61eef8fcca4df9833abaa2401795fa3066a69214"
     },
     "radio-body.html": {
       "path": "skin/radio-body.html",

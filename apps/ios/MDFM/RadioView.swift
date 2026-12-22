@@ -1,0 +1,141 @@
+// The web view that shows the radio page, and the bridge between the page and the phone.
+// RadioHost owns the one web view, answers the page's messages (see bridge.js for the list) and sends reports back.
+import SwiftUI
+import WebKit
+
+struct RadioView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { RadioHost.shared.web }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}
+
+/// Serves the page as mdfm://radio/ from the app itself. A real address (unlike a file) keeps the page's saved settings.
+final class PageFiles: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, url.path == "/" || url.path == "/index.html",
+              let file = Bundle.main.url(forResource: "radio", withExtension: "html"),
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+              let reply = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                          headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Length": String(data.count)])
+        else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
+        task.didReceive(reply); task.didReceive(data); task.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}   // start() finishes at once, so there is nothing to stop
+}
+
+@MainActor
+final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
+    static let shared = RadioHost()
+    static let home = URL(string: "mdfm://radio/")!
+
+    let web: WKWebView
+    private let player = RadioPlayer()
+    private let speech = Speech()
+    private var active = true          // the app is on screen
+    private var needsReload = false    // iOS closed the page while we were in the background
+    private var resume = false         // press SOUND again once the page is back
+
+    override init() {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(PageFiles(), forURLScheme: "mdfm")
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []      // lock-screen play works without a tap on the page
+        if let js = Bundle.main.url(forResource: "bridge", withExtension: "js"), let code = try? String(contentsOf: js, encoding: .utf8) {
+            config.userContentController.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "mdfm")
+        web.navigationDelegate = self
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.delaysContentTouches = false               // knobs and pads react at once
+        #if DEBUG
+        web.isInspectable = true                                  // Safari › Develop on the Mac can look inside a test build
+        #endif
+        player.onReport = { [weak self] report in self?.call("__mdfmCar", report) }
+        player.onRemote = { [weak self] command in self?.call("__mdfmRemote", command) }
+        web.load(URLRequest(url: Self.home))
+    }
+
+    /// Calls window.<function>(value) in the page. The value travels as JSON, so nothing in a title can break out.
+    private func call(_ function: String, _ value: Any) {
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.\(function)&&window.\(function)(\(json));0", completionHandler: nil)
+    }
+
+    func phaseChanged(active now: Bool) {
+        active = now
+        player.metersOn = now                                     // no meters to draw while nobody is looking
+        guard now else { return }
+        if needsReload { needsReload = false; resume = player.isPlaying; web.load(URLRequest(url: Self.home)) }
+        else { player.reportQueue() }                             // the page may have slept through song changes
+    }
+
+    // MARK: messages from the page
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "mdfm",
+              let m = message.body as? [String: Any], let op = m["op"] as? String else { replyHandler(nil, "not allowed"); return }
+        let number = { (key: String) -> Double in (m[key] as? NSNumber)?.doubleValue ?? 0 }
+        let text = { (key: String) -> String in m[key] as? String ?? "" }
+        switch op {
+        case "tts":
+            speech.render(text: text("text"), voice: text("voice"), rate: number("rate"), pitch: number("pitch")) { wav in
+                if let wav { replyHandler(wav.base64EncodedString(), nil) } else { replyHandler(nil, "no voice") }
+            }
+        case "songBegin":
+            let ok = player.begin(id: Int(number("id")), title: text("title"), artist: text("artist"), style: text("style"),
+                                  station: text("station"), sampleRate: number("sampleRate"), frames: Int(number("frames")))
+            replyHandler(ok, ok ? nil : "couldn't store the song")
+        case "songChunk":
+            let ok = Data(base64Encoded: text("data")).map { player.append(id: Int(number("id")), $0) } ?? false
+            replyHandler(ok, ok ? nil : "couldn't store the song")
+        case "songEnd":
+            let ok = player.end(id: Int(number("id")))
+            replyHandler(ok, ok ? nil : "couldn't play the song")
+        case "skip": player.skip(); replyHandler(true, nil)
+        case "stop": player.stop(fade: number("fade")); replyHandler(true, nil)
+        case "volume": player.setVolume(Float(number("value"))); replyHandler(true, nil)
+        case "save": replyHandler(share(name: text("name"), data: Data(base64Encoded: text("data"))), nil)
+        default: replyHandler(nil, "unknown")
+        }
+    }
+
+    /// The share sheet for a saved song or MIX file (Files, AirDrop, Messages...). False if it couldn't open.
+    private func share(name: String, data: Data?) -> Bool {
+        guard let data, let root = web.window?.rootViewController else { return false }
+        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(safe.isEmpty ? "MDFM.mp3" : safe)
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file) }
+        sheet.popoverPresentationController?.sourceView = web      // the iPad shows it as a bubble and needs an anchor
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: web.bounds.midX, y: web.bounds.midY, width: 1, height: 1)
+        root.present(sheet, animated: true)
+        return true
+    }
+
+    // MARK: the page's own life
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard resume else { return }
+        resume = false; player.stop(fade: 1); call("__mdfmRemote", "play")
+    }
+
+    /// iOS closed the page to free memory. On screen: load it again now. In the background: leave the phone's player going
+    /// (it repeats recent songs when it runs out) and load the page when the app is next opened.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if active { resume = player.isPlaying; webView.load(URLRequest(url: Self.home)) } else { needsReload = true }
+    }
+
+    /// Only the radio page loads here; web links open in Safari.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if url.scheme == "mdfm" || url.scheme == "about" || url.scheme == "blob" { decisionHandler(.allow); return }
+        if action.navigationType == .linkActivated, url.scheme == "https" { UIApplication.shared.open(url) }
+        decisionHandler(.cancel)
+    }
+}

@@ -471,14 +471,14 @@ function mountMix(radio, opts = {}) {
   // ---------- 1.37 PERFORM: PADS (+ RECORD), ROLL, XY, DROP, SCENES ----------
   // PFI: the engine's lists (radio.perfInfo): pads [id, label, BEAT lane, tip], xy [fx, label], rolls [beats, label], drops [bars]
   const PFI = SEC.perform ? radio.perfInfo() : null, SCN = ["A", "B", "C", "D"];
-  if (SEC.perform) html += secHTML("perform", "PERFORM", "LIVE", "Play the station like an instrument. Everything lands on the beat. Nothing here is saved except your scenes. Keys 1-8 play the pads and Q W E R the PLAY row while this is open.",
+  if (SEC.perform) html += secHTML("perform", "PERFORM", "LIVE", "Play the station like an instrument. Hold a pad and it keeps playing, in time, until you let go. Nothing here is saved except your scenes. Keys 1-8 play the pads and Q W E R the PLAY row while this is open.",
     `<div class="mx-grid mx-pfgrid">` +
     // PADS: eight pads in a 4 x 2 grid (keys 1-8), RECORD writes the drum pads into BEAT
-    `<div class="mx-card mx-pfpads" data-card="pads"><div class="mx-ch"><h4>PADS</h4><button type="button" class="btn mx-tg" data-pf-rec aria-pressed="false" title="RECORD: the drum pads (KICK to PERC) also write their hit into this station's BEAT grid, at the step they land on">● RECORD</button></div>` +
-    `<div class="mx-pfpadg">${PFI.pads.map(([id, l, , tip], i) => `<button type="button" class="btn mx-pfpad" data-pad="${esc(id)}" title="${esc(tip)}. Lands on the next 16th (key ${i + 1})"><b>${esc(l)}</b><small>${i + 1}</small></button>`).join("")}</div>` +
+    `<div class="mx-card mx-pfpads" data-card="pads"><div class="mx-ch"><h4>PADS</h4><button type="button" class="btn mx-tg" data-pf-snap aria-pressed="false" title="SNAP: off, a pad sounds the moment you touch it. On, it waits for the next 16th note, so every tap lands exactly on the beat">SNAP</button><button type="button" class="btn mx-tg" data-pf-rec aria-pressed="false" title="RECORD: the drum pads (KICK to PERC) also write their hit into this station's BEAT grid, at the step they land on">● RECORD</button></div>` +
+    `<div class="mx-pfpadg">${PFI.pads.map(([id, l, , tip], i) => `<button type="button" class="btn mx-pfpad" data-pad="${esc(id)}" title="${esc(tip)}. Tap it, or hold it to keep it going (key ${i + 1})"><b>${esc(l)}</b><small>${i + 1}</small></button>`).join("")}</div>` +
     // 1.39 PLAY: one pad per part of the band (keys Q W E R): a note on the song's own instrument, in its key, on the next 16th
-    (PFI.play && PFI.play.length ? `<div class="mx-ch mx-pfplayh"><h4>PLAY</h4><span class="mx-pfnote">In key, on the song's own instruments. MELODY's knobs in GROOVE shape the notes.</span></div>` +
-      `<div class="mx-pfpadg mx-pfplay">${PFI.play.map(([id, l, tip], i) => `<button type="button" class="btn mx-pfpad" data-pad="${esc(id)}" title="${esc(tip)}. Lands on the next 16th (key ${"QWER"[i] || ""})"><b>${esc(l)}</b><small>${"QWER"[i] || ""}</small></button>`).join("")}</div>` : "") + `</div>` +
+    (PFI.play && PFI.play.length ? `<div class="mx-ch mx-pfplayh"><h4>PLAY</h4><span class="mx-pfnote" data-pf-note aria-live="polite">Tap or hold. Always in key.</span></div>` +
+      `<div class="mx-pfpadg mx-pfplay">${PFI.play.map(([id, l, tip], i) => `<button type="button" class="btn mx-pfpad" data-pad="${esc(id)}" title="${esc(tip)}. Tap it, or hold it to keep it going (key ${"QWER"[i] || ""})"><b>${esc(l)}</b><small>${"QWER"[i] || ""}</small></button>`).join("")}</div>` : "") + `</div>` +
     // XY: across is the DJ filter, up is the chosen effect
     `<div class="mx-card mx-pfxy" data-card="xy"><h4>XY</h4><div class="mx-xy" data-xy tabindex="0" role="slider" aria-label="XY pad: across is the filter (left low-pass, right high-pass), up is the effect picked below. Hold a finger on it; let go and your FX come back. Arrow keys play it from the keyboard, Escape lets go" aria-valuetext="off"><span class="mx-xyl mx-xyx">LP ◂ FILTER ▸ HP</span><span class="mx-xyl mx-xyy" data-xyy></span><i class="mx-xydot" data-xydot hidden></i></div>` +
     `<div class="mx-pfchips" data-xyfx role="group" aria-label="The XY pad's up-down effect">${PFI.xy.map(([k, l]) => `<button type="button" class="btn" data-xyk="${esc(k)}" aria-pressed="false">${esc(l)}</button>`).join("")}</div></div>` +
@@ -1185,18 +1185,37 @@ function mountMix(radio, opts = {}) {
     recB.addEventListener("click", () => { rec = !rec; recB.setAttribute("aria-pressed", String(rec)); });
     // keepBeat(): after RECORD wrote into BEAT: save it with the groove (debounced) and repaint
     let kbT = 0; const keepBeat = () => { clearTimeout(kbT); kbT = setTimeout(() => { if (S.groove && S.groove.keep) S.groove.keep([sid()]); later("groove"); led(); }, 250); };
-    // pad(id): play one; the engine says when it lands
-    const pad = id => { const r = radio.perfPad(id, { rec }); if (r && rec && PFI.pads.find(p => p[0] === id && p[2])) keepBeat(); return r; };
+    // SNAP (1.40): off, a pad sounds at once; on, it waits for the next 16th. Kept in ui.pfsnap.
+    const snapB = $p("[data-pf-snap]"); snapB.setAttribute("aria-pressed", String(!!ui.pfsnap));
+    snapB.addEventListener("click", () => { ui.pfsnap = !ui.pfsnap; snapB.setAttribute("aria-pressed", String(ui.pfsnap)); saveUI(); });
+    // press(id, by) / release(by): a pad held by a finger (its pointer id) or a key (its name); any number at once.
+    // An engine older than 1.40 has no holds: the press is a single hit.
+    const holds = new Map(), note = $p("[data-pf-note]"), noteWas = note ? note.textContent : ""; let noteT = 0;
+    const tell = m => { if (!note) return; note.textContent = m; clearTimeout(noteT); noteT = setTimeout(() => { note.textContent = noteWas; }, 4000); };
+    const lit = (id, v) => { const b = $p(`[data-pad="${id}"]`); if (b) b.classList.toggle("held", v); };
+    const press = (id, by) => { if (holds.has(by)) return; const r = has("perfHold") ? radio.perfHold(id, { rec, snap: !!ui.pfsnap }) : radio.perfPad(id, { rec });
+      if (r == null) { tell(radio.isOn && !radio.isOn() ? "Turn SOUND on first." : "CAR is playing ready-made songs. Turn CAR off to play along."); return; }
+      holds.set(by, { id, n: r }); lit(id, true); if (rec && PFI.pads.find(p => p[0] === id && p[2])) keepBeat(); };
+    const release = by => { const h = holds.get(by); if (!h) return; holds.delete(by); if (has("perfRelease")) radio.perfRelease(h.n); if (![...holds.values()].some(x => x.id === h.id)) lit(h.id, false);
+      if (rec && PFI.pads.find(p => p[0] === h.id && p[2])) keepBeat(); };
+    const releaseAll = () => { for (const by of [...holds.keys()]) release(by); };
     const padEls = $$p("[data-pad]");
-    for (const b of padEls) {
-      b.addEventListener("pointerdown", e => { if (e.button > 0) return; e.preventDefault(); pad(b.dataset.pad); });
-      b.addEventListener("click", e => { if (e.detail === 0) pad(b.dataset.pad); }); }
+    for (const b of padEls) { const id = b.dataset.pad;
+      b.addEventListener("pointerdown", e => { if (e.button > 0) return; e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} press(id, e.pointerId); });
+      for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, e => release(e.pointerId));
+      b.addEventListener("contextmenu", e => e.preventDefault());   // a long press is a hold, not a menu
+      b.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) press(id, "btn" + id); } });
+      b.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); release("btn" + id); } });
+      b.addEventListener("blur", () => release("btn" + id));
+      b.addEventListener("click", e => { if (e.detail === 0 && e.isTrusted === false || e.pointerType === "") { press(id, "tap" + id); setTimeout(() => release("tap" + id), 60); } }); }   // a screen reader's or a script's click: a tap
+    win.addEventListener("blur", releaseAll); doc.addEventListener("visibilitychange", () => { if (doc.hidden) releaseAll(); });   // never leave a note hanging
     if (radio.on) radio.on("pad", e => { const b = e && $p(`[data-pad="${e.id}"]`); if (b) atAudio(e.t, () => { b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 110); }); });
     // keys 1-8 play the pads while PERFORM is on screen (never while typing in a field)
     // 1.39: and Q W E R the PLAY pads
     doc.addEventListener("keydown", e => { const qk = "qwer".indexOf((e.key || "").toLowerCase()); if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || (!/^[1-8]$/.test(e.key) && qk < 0)) return;
       const tg = e.target, tag = tg && tg.tagName; if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (tg && tg.isContentEditable)) return;
-      if (!visible($p('[data-card="pads"]'))) return; const P = qk >= 0 ? (PFI.play || [])[qk] : PFI.pads[+e.key - 1]; if (P) { e.preventDefault(); pad(P[0]); } });
+      if (!visible($p('[data-card="pads"]'))) return; const P = qk >= 0 ? (PFI.play || [])[qk] : PFI.pads[+e.key - 1]; if (P) { e.preventDefault(); press(P[0], "key" + e.key.toLowerCase()); } });
+    doc.addEventListener("keyup", e => release("key" + (e.key || "").toLowerCase()));
     // ROLL: press and hold (pointer, or Space / Enter held); one at a time, a different length takes over
     let rollB = null;
     const rollOn = b => { if (rollB && rollB !== b) rollB.setAttribute("aria-pressed", "false"); rollB = b; b.setAttribute("aria-pressed", "true"); radio.perfRoll(+b.dataset.roll); };
@@ -1270,7 +1289,7 @@ function mountMix(radio, opts = {}) {
     morph.addEventListener("change", keepAll);
     paintScn();
     // S.perform: nothing to repaint from the engine; RESET lets go of ROLL and XY; it never counts as "moved"
-    S.perform = { paint() { paintScn(); }, reset() { xyOff(); if (rollB) rollOff(rollB); radio.perfRoll(0); }, moved: () => false };
+    S.perform = { paint() { paintScn(); }, reset() { releaseAll(); xyOff(); if (rollB) rollOff(rollB); radio.perfRoll(0); }, moved: () => false };
   }
   // ---------- moved dots, the MIX LED, scope badges ----------
   // tl: the MIX toggle's wrapper on the deck; it gets .tuned (its LED lights) while anything in MIX is moved.
@@ -1857,9 +1876,10 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mx-pfgrid{grid-template-columns:minmax(0,1fr)}
 @container (min-width:620px){.mx-pfgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.mx-pfgrid>[data-card=scenes]{grid-column:1/-1}}
 .mx-pfpads{display:flex;flex-direction:column}.mx-pfpadg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(64px,1fr);gap:8px;flex:1}
-.mixdrawer .mx-pfpad{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:.78rem;letter-spacing:.06em}
+.mixdrawer .mx-pfpad{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;font-size:.78rem;letter-spacing:.06em}
 .mixdrawer .mx-pfpad small{opacity:.5;font-size:.68rem}
 .mx-pfplayh{margin-top:12px;align-items:baseline;gap:10px;flex-wrap:wrap}.mx-pfplayh .mx-pfnote{margin:0;font-size:.72rem;opacity:.7}.mx-pfpadg.mx-pfplay{flex:0 0 auto}   /* 1.39 PLAY row */
+.mixdrawer .mx-pfpad.held{transform:translateY(1px);filter:brightness(1.35)}
 .mixdrawer .mx-pfpad.hit,.mixdrawer .mx-scn.hit{box-shadow:0 0 0 2px #7fe22a,0 0 16px #7fe22a;color:#7fe22a}
 .mixdrawer [data-roll]{touch-action:none;user-select:none;-webkit-user-select:none}
 .mixdrawer [data-roll][aria-pressed=true]{box-shadow:0 0 0 2px #ff9f1a,0 0 14px #ff9f1a;color:#ffb347}

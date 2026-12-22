@@ -53,6 +53,11 @@
   if(app&&typeof app.live==="function") radio.setProviders({headlines:(kind,arg)=>app.live(kind==="wiki"?"wiki:"+arg:"headlines:"+kind)});
   // Newer apps render the robot voices as audio, so the volume and LOW/MID/HIGH EQ apply to them too.
   if(app&&typeof app.tts==="function") radio.setProviders({tts:spec=>app.tts(spec)});
+  // 1.40: the iPhone app plays CAR's finished songs itself (so they go on with the screen locked) and reports back what's playing.
+  if(app&&app.carOut){ radio.setProviders({carOut:app.carOut}); if(typeof app.onCarState==="function") app.onCarState(st=>radio.carState(st)); }
+  // 1.40: buttons outside the page (the lock screen, headphones, CarPlay): "play", "stop", "toggle" or "skip"
+  if(app&&typeof app.onRemote==="function") app.onRemote(c=>{ const sw=$("#sndOn"), want=c==="play"?true:c==="stop"?false:c==="toggle"?!radio.isOn():null;
+    if(c==="skip") radio.skip(); else if(want!=null&&want!==radio.isOn()){ if(sw&&sw.type==="checkbox") sw.click(); else radio.toggle(); } });
   // ===== Now playing and the station dial =====
   // npText(s): the now-playing line for a "nowplaying" event s ({ station, title, artist, style, bpm, time, talk... }), worded per station.
   const np=$("#np"), cap=$("#cap"); let capT=0;
@@ -64,7 +69,7 @@
   // playing its own songs and blinks while the first one is being made; the caption line says what's going on.
   { const cb=$("#carBtn"), cl=$("#carLed"), CARMSG="CAR: making the next song ready…";
     if(cb&&radio.setCar){ const show=i=>{ i=i||radio.carInfo(); cb.setAttribute("aria-pressed",String(i.on)); if(cl){ cl.classList.toggle("on",i.on); cl.classList.toggle("wait",i.on&&i.preparing); }
-        cb.title=!i.on?"CAR: for CarPlay, Bluetooth in the car or a locked phone. Plays songs made a song ahead, so a busy or sleeping phone can't make the music crackle or drop out (songs only, no DJ; MIX changes land on the next song)":
+        cb.title=!i.on?"CAR: for CarPlay, Bluetooth in the car or a locked phone. Plays songs made a song ahead, so a busy or sleeping phone can't make the music crackle or drop out (songs, and PTRN's tags, but no DJ; MIX changes land on the next song)":
           !i.ok?"CAR is on, but this station plays live (CAR works on MDFM, PTRN and CLUK)":i.preparing?"CAR: making the first song (the live station plays until it's ready)":"CAR is on: songs are made a song ahead. Tap to go back to live";
         if(i.on&&i.preparing){ cap.textContent=CARMSG; } else if(cap.textContent===CARMSG) cap.textContent=""; };
       radio.on("car",show);

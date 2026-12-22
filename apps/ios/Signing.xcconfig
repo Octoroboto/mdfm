@@ -1,0 +1,3 @@
+// The app's id. Signing.local.xcconfig (kept out of git) adds DEVELOPMENT_TEAM, your own signing team; install.sh writes it.
+PRODUCT_BUNDLE_IDENTIFIER = com.octoroboto.mdfm.phone
+#include? "Signing.local.xcconfig"
