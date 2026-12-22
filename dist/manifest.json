@@ -1,12 +1,12 @@
 {
   "name": "mdfm",
-  "version": "1.43.0",
+  "version": "1.44.0",
   "receiver": "1.15.0",
   "files": {
     "mdfm.iife.js": {
       "path": "dist/mdfm.iife.js",
-      "bytes": 2500287,
-      "sha256": "db660b7353ccee898ccfe406ff3e2efc4677fc1139c3b892faa865a0a471da5d"
+      "bytes": 2508088,
+      "sha256": "282fb3d2068384694bd395ef5207756e6f1d128cb8bdafa11f5fa5ad793d7900"
     },
     "types.js": {
       "path": "skin/types.js",
@@ -15,13 +15,13 @@
     },
     "radio.css": {
       "path": "skin/radio.css",
-      "bytes": 18226,
-      "sha256": "3d304a0ae3b972f45bbe90a4360f55a1c474a569f9eb1345e6ff8c56436e87bb"
+      "bytes": 18491,
+      "sha256": "795fe3b896933a9a8ec801a3445c13226467892c8e7109a6150715d654bf57f6"
     },
     "radio-wire.js": {
       "path": "skin/radio-wire.js",
-      "bytes": 46811,
-      "sha256": "283493747d6e67541807f1554b46391106b0d7de400675783491f1da84d37429"
+      "bytes": 46831,
+      "sha256": "6da78058b6d95f3af445a2bb2657da00e04d046e70e555aa16fe9181dd4294da"
     },
     "radio-body.html": {
       "path": "skin/radio-body.html",

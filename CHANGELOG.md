@@ -2,6 +2,15 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.44.0 (2026-12-22, Rob)
+- **Less for the phone to do, so the sound shouldn't garble or stutter** (measured in Safari's engine, same songs): about 20% less work just playing, 46% less with one effect on, 34% less with five.
+  - Moving a control no longer leaves work behind. Safari kept working out every filter a control had touched, sample by sample, for good.
+  - Only the effects that are up run. Turning one on used to run all of them; the trunk rattle, saturator and flutter ran even at zero.
+- **No more clicks when an effect, an EQ cut or a style comes in or goes out:** they are faded across instead of unplugged and plugged in. EQ cuts and MID 2 glide instead of jumping. Changing the room fades the old one out first.
+- **The phone writes the music further ahead** while MIX is closed (`setAhead`), and further still when it's struggling.
+- **ORIGINAL and MORE show again** above the pinned MIX tabs. On an iPhone with a notch they were hidden behind a strip meant for the clock.
+- The seven tabs fill both rows, rows of knobs sit in the middle of their cards, and the XY effects fit on one line.
+
 ## 1.43.0 (2026-12-22, Rob)
 - **Genres on a PAD and FADERS, like STYLE** (PTRN). Pull the pad toward a family and it plays more often, with its neighbours; the middle is every genre alike, the rim is only that family. Faders set each family exactly; 0 switches it off. If what's on air no longer fits, a new song is mixed in by itself. LIST is the old view.
 - **The same for instruments** (MDFM, PTRN, CLUK), in eight families by the music each sound belongs to. Off the middle, a song's sounds are swapped that often for ones of the same part from the families you want.

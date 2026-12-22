@@ -199,3 +199,6 @@ html[data-phone] .mx-sh{align-items:center;flex-wrap:nowrap}   /* there is only 
 html[data-phone] header.top #cap{height:2.4em;min-height:0;overflow:hidden}
 html[data-phone] *{animation:none!important;transition:none!important}
 html[data-phone] .station .strow{display:block}
+
+/* 1.44: the strip behind the iPhone's clock and notch, the page's own colour, so what scrolls under it doesn't show */
+html[data-phone] body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:#111216;z-index:61}

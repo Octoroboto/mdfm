@@ -1827,7 +1827,17 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
    would stop them), four to a row, in the phone's own narrower font so every name fits; the "moved" dot sits in the corner */
 .mixdrawer[data-layout=tabs] .mx-tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:6px 0;margin:-2px 0;background:var(--v-bg,#24252b);box-shadow:0 8px 8px -6px rgba(0,0,0,.6)}
 html[data-phone] .mixdrawer[data-layout=tabs] .mx-tabs{background:#1b1c21}
-.mixdrawer[data-layout=tabs] .mx-tabs::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:env(safe-area-inset-top,0px);background:inherit}
+/* the strip behind an iPhone's clock and notch, so nothing shows through above the pinned tabs. 1.44: fixed to the screen's
+   top. It used to hang above the tabs themselves, so until they were pinned it covered the row of buttons over them
+   (only on a phone with a notch: elsewhere its height is 0). The iPhone app has its own (radio.css). */
+html:not([data-phone]) .mixdrawer[data-layout=tabs] .mx-tabs::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:inherit}
+/* 1.44: seven tabs fill both rows (4 + 3), and the long names get the wide places */
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child){grid-template-columns:repeat(60,minmax(0,1fr));column-gap:0}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn{margin:0 2.5px}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn{grid-column:span 14}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn:nth-child(2){grid-column:span 19}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn:nth-child(4){grid-column:span 13}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn:nth-child(n+5){grid-column:span 20}
 .mixdrawer[data-layout=tabs] .mx-tabs>.btn{position:relative;padding:0 2px;min-width:0;min-height:42px;font:600 12px/1.1 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .mixdrawer[data-layout=tabs] .mx-tabs .mx-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;margin:0}
 .mixdrawer[data-layout=tabs] .mx-sec:not([data-active]){display:none}
@@ -1839,6 +1849,15 @@ html[data-phone] .mixdrawer[data-layout=tabs] .mx-tabs{background:#1b1c21}
 .mixdrawer[data-layout=tabs] .mx-gcards>.mx-card:not([data-active]){display:none}
 .mixdrawer[data-layout=tabs] .mx-knobs{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
 @media (pointer:coarse){.mx-knobs,.mixdrawer[data-layout=tabs] .mx-knobs{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}.mx-k{min-width:84px}}
+/* 1.44: on a phone, rows of knobs sit in the middle of their card (four: two and two) and share the width, so the marks at
+   the ends of their scales don't run into each other */
+.mixdrawer[data-layout=tabs] .mx-knobs{display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:8px 0}
+.mixdrawer[data-layout=tabs] .mx-knobs>.mx-k{flex:0 0 auto;width:96px}
+.mixdrawer[data-layout=tabs] .mx-knobs:has(>.mx-k:nth-child(4):last-child)>.mx-k{margin:0 8%}
+.mixdrawer[data-layout=tabs] .mx-eqk{justify-content:space-evenly}
+.mixdrawer[data-layout=tabs] .mx-eqk>.mx-k{width:96px}
+.mixdrawer[data-layout=tabs] .mx-pfchips{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr))}
+.mixdrawer[data-layout=tabs] .mx-pfchips .btn{padding:4px 2px;min-height:44px;letter-spacing:.02em}
 .mixdrawer:is([data-layout=board],[data-layout=acc]) .mx-stylegrid>.mx-stylecard{grid-column:1/-1}
 /* 1.25 UI-2: card header row, toggles, ORIGINAL */
 .mx-ch{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
