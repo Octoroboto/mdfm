@@ -2,6 +2,7 @@
    RadioView.swift injects this before dist/radio.html's own scripts. It gives the page window.mdfmApp, the same bridge the Mac
    app has (apps/radio/src/main/preload.js), with only the parts a phone needs:
      tts(spec)      speaks a line with Apple's voices as audio (Speech.swift), so it plays inside the music
+     live(s)        the live station started, stopped or changed song: keeps the app awake and fills in the lock screen
      carOut         takes CAR's finished songs for the phone's own player (RadioPlayer.swift; see opts.carOut in src/engine.js)
      onCarState(f)  what the player is doing: {playing, waiting, spec, levels}
      onRemote(f)    lock screen, headphone and CarPlay buttons: "play" | "stop" | "toggle" | "skip"
@@ -10,8 +11,9 @@
 (() => {
   const send = m => window.webkit.messageHandlers.mdfm.postMessage(m);
   let carF = null, remoteF = null, queued = [];
-  // First launch: start on PTRN with CAR on (what the phone's player is for). After that the page remembers its own choices.
-  try { if (!localStorage.getItem("mdfmPhone")) { localStorage.setItem("mdfmPhone", "1"); if (!localStorage.getItem("mdfmStation")) localStorage.setItem("mdfmStation", "ptrn"); if (localStorage.getItem("mdfmCar") == null) localStorage.setItem("mdfmCar", "1"); } } catch (e) {}
+  // 1.42: the app plays the live station, exactly as the artifact does (its instruments, blends and song lengths). 0.1.0 started
+  // with CAR on, which plays songs one at a time with no blends: switch that off once. After that CAR is the listener's choice.
+  try { if (localStorage.getItem("mdfmPhone") !== "2") { localStorage.setItem("mdfmPhone", "2"); localStorage.setItem("mdfmCar", "0"); if (!localStorage.getItem("mdfmStation")) localStorage.setItem("mdfmStation", "ptrn"); } } catch (e) {}
   // toB64(u8) / fromB64(s): bytes <-> base64, in 32 KB pieces (fromCharCode has an argument limit). Messages can't carry raw bytes.
   const toB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
   const fromB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -33,6 +35,9 @@
   };
   window.mdfmApp = {
     phone: true, autoplay: false, carOut,
+    // live({on, title, artist, station}): the live station's state, so the phone keeps the app awake while it plays, shows the
+    // song on the lock screen and sends its buttons here (RadioPlayer.setLive)
+    live(s) { send({ op: "live", on: !!s.on, title: String(s.title || ""), artist: String(s.artist || ""), station: String(s.station || "") }); },
     tts: async spec => fromB64(await send({ op: "tts", text: String(spec.text || ""), voice: String(spec.voice || ""), rate: +spec.rate || 1, pitch: +spec.pitch || 1 })),
     onCarState(f) { carF = f; }, onRemote(f) { remoteF = f; for (const c of queued) f(c); queued = []; },
     async saveFile(bytes, name) { const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes); await send({ op: "save", name: String(name || "MDFM.mp3"), data: toB64(u) }); return { path: String(name || "MDFM.mp3") }; },

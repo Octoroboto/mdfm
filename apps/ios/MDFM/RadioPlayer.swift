@@ -234,7 +234,33 @@ final class RadioPlayer {
     /// Outside the main actor on purpose: iOS asks for the picture on a thread of its own.
     private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork { MPMediaItemArtwork(boundsSize: image.size) { _ in image } }
 
-    private func pause() { guard current != nil, !paused else { return }; if engine.isRunning, node.isPlaying { place = elapsed }; node.pause(); paused = true; nowPlaying() }
+    // MARK: the live station (the page plays it; the phone only keeps the app awake and fills in the lock screen)
+
+    private var live: (title: String, artist: String, station: String)?
+
+    /// on: the page's live station is playing. Our engine runs silently beside it, so iOS treats the app as playing audio
+    /// and lets it carry on with the screen locked. CAR's own songs have their own entry (nowPlaying).
+    func setLive(_ on: Bool, title: String, artist: String, station: String) {
+        guard current == nil else { live = nil; return }
+        if on {
+            live = (title, artist, station); _ = wake()
+            var info: [String: Any] = [MPMediaItemPropertyTitle: title.isEmpty ? station : title, MPMediaItemPropertyArtist: artist.isEmpty ? station : "\(artist) · \(station)",
+                                       MPNowPlayingInfoPropertyIsLiveStream: true, MPNowPlayingInfoPropertyPlaybackRate: 1.0]
+            if let art = UIImage(named: "Cover") { info[MPMediaItemPropertyArtwork] = Self.artwork(art) }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        } else if live != nil {
+            live = nil                                            // the session stays, so a lock-screen Play can start it again
+            MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
+            if waiting.isEmpty { meter.detach(); engine.stop() }
+        }
+    }
+
+    private func pause() {
+        if current == nil { if live != nil { onRemote?("stop") }; return }
+        pauseSong()
+    }
+
+    private func pauseSong() { guard current != nil, !paused else { return }; if engine.isRunning, node.isPlaying { place = elapsed }; node.pause(); paused = true; nowPlaying() }
     private func play() {
         guard current != nil else { onRemote?("play"); return }   // nothing here: the page's SOUND button does it
         if engine.isRunning { guard wake() else { return }; node.play(); paused = false } else if !carryOn() { return }
@@ -248,8 +274,8 @@ final class RadioPlayer {
         }
         on(c.playCommand) { $0.play() }
         on(c.pauseCommand) { $0.pause() }
-        on(c.togglePlayPauseCommand) { $0.paused || $0.current == nil ? $0.play() : $0.pause() }
-        on(c.nextTrackCommand) { $0.skip() }
+        on(c.togglePlayPauseCommand) { $0.paused || ($0.current == nil && $0.live == nil) ? $0.play() : $0.pause() }
+        on(c.nextTrackCommand) { if $0.current != nil { $0.skip() } else { $0.onRemote?("skip") } }
         c.previousTrackCommand.isEnabled = false; c.changePlaybackPositionCommand.isEnabled = false
     }
 
@@ -259,7 +285,7 @@ final class RadioPlayer {
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let kind = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
             let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
-            Task { @MainActor in if kind == .began { self?.pause() } else if resume, self?.current != nil { self?.play() } }
+            Task { @MainActor in if kind == .began { self?.pauseSong() } else if resume, self?.current != nil { self?.play() } }
         }
         // Headphones pulled out or the car switched off: pause, as every music app does.
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in

@@ -106,6 +106,11 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
         case "songEnd":
             let ok = player.end(id: Int(number("id")))
             replyHandler(ok, ok ? nil : "couldn't play the song")
+        case "live":
+            #if DEBUG
+            if Self.noHold { replyHandler(true, nil); return }
+            #endif
+            player.setLive(m["on"] as? Bool ?? false, title: text("title"), artist: text("artist"), station: text("station")); replyHandler(true, nil)
         case "clear": player.clearWaiting(); replyHandler(true, nil)
         case "skip": player.skip(); replyHandler(true, nil)
         case "stop": player.stop(fade: number("fade")); replyHandler(true, nil)
@@ -135,11 +140,20 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
     // Test builds only: launched with -mdfmSelfTest, the app presses SOUND itself and logs what the player does.
     static let selfTest = ProcessInfo.processInfo.arguments.contains("-mdfmSelfTest"), log = Logger(subsystem: "com.octoroboto.mdfm.phone", category: "selftest")
     static var heard = false
+    static let noHold = ProcessInfo.processInfo.arguments.contains("-mdfmNoHold")     // leave the phone's own engine off, to compare
+    /// Every 10 s: is the live station's clock still running, and what is it playing?
+    private func watchLive() {
+        Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in Task { @MainActor in
+            let js = "(()=>{const r=__radio,c=r.audioContext,n=r.nowPlaying()||{};return [c?c.state:'none',c?c.currentTime.toFixed(1):0,r.isCar(),Math.max(...(r.getLevels()||[-99])).toFixed(0)+'dB',n.title].join(' ')})()"
+            let v = try? await self.web.evaluateJavaScript(js)
+            Self.log.notice("SELFTEST live \(String(describing: v ?? "no answer"), privacy: .public)")
+        } }
+    }
     #endif
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         #if DEBUG
-        if Self.selfTest { Self.log.notice("SELFTEST page loaded"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        if Self.selfTest { Self.log.notice("SELFTEST page loaded"); watchLive(); DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             self.web.evaluateJavaScript("__radio.setVolume(.03);0", completionHandler: nil)   // nearly silent: this runs on someone's Mac
             self.call("__mdfmRemote", "play")
         } }

@@ -17,7 +17,7 @@ await p.addInitScript(bridge);
 await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForTimeout(1500);
 const ok = (c, what) => { console.log((c ? "ok   " : "FAIL ") + what); if (!c) process.exitCode = 1; };
 const songs = () => p.evaluate(() => __log.songs), until = async (n, s) => { for (let i = 0; i < s * 2 && (await songs()).length < n; i++) await p.waitForTimeout(500); return (await songs()).length >= n; };
-ok(await p.evaluate(() => __radio.getStation().id === "ptrn" && __radio.isCar()), "first launch: PTRN with CAR on");
+ok(await p.evaluate(() => __radio.getStation().id === "ptrn" && !__radio.isCar()), "first launch: PTRN, live"); await p.evaluate(() => document.querySelector("#carBtn").click());
 await p.screenshot({ path: "/tmp/phone.png" });
 const t0 = Date.now(); await p.evaluate(() => __mdfmRemote("play")); ok(await p.evaluate(() => __radio.isOn()), "a remote play turns SOUND on");
 ok(await until(1, 240), `first song handed over (${Math.round((Date.now() - t0) / 1000)} s here)`);

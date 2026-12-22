@@ -55,6 +55,9 @@
   if(app&&typeof app.tts==="function") radio.setProviders({tts:spec=>app.tts(spec)});
   // 1.40: the iPhone app plays CAR's finished songs itself (so they go on with the screen locked) and reports back what's playing.
   if(app&&app.carOut){ radio.setProviders({carOut:app.carOut}); if(typeof app.onCarState==="function") app.onCarState(st=>radio.carState(st)); }
+  // 1.42: the iPhone app stays awake while the live station plays, and shows the song on the lock screen
+  if(app&&typeof app.live==="function"){ let was=""; const tell=()=>{ const st=radio.getStation&&radio.getStation(), np=radio.nowPlaying&&radio.nowPlaying(), s={on:radio.isOn(),title:np&&np.title,artist:np&&np.artist,station:st&&st.name}, j=JSON.stringify(s); if(j!==was){ was=j; app.live(s); } };
+    for(const e of ["nowplaying","station","car"]) radio.on(e,()=>setTimeout(tell,0)); setInterval(tell,1000); }
   // 1.40: buttons outside the page (the lock screen, headphones, CarPlay): "play", "stop", "toggle" or "skip"
   if(app&&typeof app.onRemote==="function") app.onRemote(c=>{ const sw=$("#sndOn"), want=c==="play"?true:c==="stop"?false:c==="toggle"?!radio.isOn():null;
     if(c==="skip") radio.skip(); else if(want!=null&&want!==radio.isOn()){ if(sw&&sw.type==="checkbox") sw.click(); else radio.toggle(); } });

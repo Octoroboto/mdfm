@@ -8,8 +8,8 @@ struct MDFMApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
-        // The switches in the iPhone's Settings › MDFM (Settings.bundle) read as on until someone changes them.
-        UserDefaults.standard.register(defaults: ["warmSound": true])
+        // Warm sound (the iPhone's Settings › MDFM) is off until someone turns it on: the app sounds like the artifact.
+        UserDefaults.standard.register(defaults: ["warmSound": false])
     }
 
     var body: some Scene {
