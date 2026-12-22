@@ -89,6 +89,15 @@ function mountMix(radio, opts = {}) {
   const flushSaves = () => { if (!held.size) return; const L = [...held]; held.clear(); for (const [st, v] of L) { try { st.set(v); } catch (e) {} } };
   // gesture(), the EQ graph and the pad call these on press and release; when the last drag ends, updates and saves go out
   const dragOn = () => { dragN++; };
+  // steady (1.42): nothing on a phone may slide out from under the finger. From a press until half a second after it's let go,
+  // whatever was pressed is kept where it was on the screen: if something above it grows or the page is nudged, the page is
+  // scrolled by the same amount. A swipe (the browser takes the touch over), a text field or a closed drawer ends it.
+  { let st = null; const stop = () => { if (st) { clearInterval(st.t); st = null; } };
+    const hold = () => { if (!st) return; const a = doc.activeElement; if (!st.el.isConnected || !st.el.offsetParent || (a && a.tagName === "INPUT" && a.type !== "range") || (st.end && performance.now() > st.end)) { stop(); return; }
+      const d = st.el.getBoundingClientRect().top - st.y; if (Math.abs(d) > 1) win.scrollBy({ top: d, behavior: "instant" }); };
+    panel.addEventListener("pointerdown", e => { stop(); if (e.pointerType === "mouse" || panel.dataset.layout !== "tabs") return; const el = e.target.closest(".mx-k,.mx-ft,.mx-num,.mx-padbox,.mx-eqg,.mx-xy,button"); if (!el || el.matches("[data-t=more],[data-tab],.mx-close")) return;
+      st = { el, y: el.getBoundingClientRect().top, end: 0, t: setInterval(hold, 50) }; }, true);
+    win.addEventListener("pointerup", () => { if (st) st.end = performance.now() + 500; }, true); win.addEventListener("pointercancel", stop, true); }
   const dragOff = () => { if (!dragN) return; dragN--; if (!dragN) { runJobs(); flushSaves(); } };
   // lazy(st): wraps a store so set() during a drag is held (newest wins) and written on release; anything else passes
   // through unchanged, so `lazy(opts.x) || ls(key)` falls back to localStorage when no store was given
@@ -113,8 +122,8 @@ function mountMix(radio, opts = {}) {
   //   lite, void, perf are added further down (LITE "auto" | "on" | "off", VOID and PERF on or off).
   //   xyfx        1.37: the effect on PERFORM's XY pad's up-down axis ("echo" "reverb" "gate" "crush" "flange")
   // acc is merged on its own so a saved acc that lacks a section keeps that section's default.
-  const ui = { v: 1, open: false, section: plays ? "plays" : "sound", acc: { plays: true, sound: true, style: true, groove: false, fx: false, perform: false }, styleView: "pad", eqBand: "p1", grooveCard: "tempo",
-    ...ui0, acc: { plays: true, sound: true, style: true, groove: false, fx: false, perform: false, ...(obj(ui0.acc) || {}) } };
+  const ui = { v: 1, open: false, section: plays ? "plays" : "sound", acc: { plays: true, inst: false, sound: true, style: true, groove: false, fx: false, perform: false }, styleView: "pad", eqBand: "p1", grooveCard: "tempo",
+    ...ui0, acc: { plays: true, inst: false, sound: true, style: true, groove: false, fx: false, perform: false, ...(obj(ui0.acc) || {}) } };
   // saveUI(): write ui to its store
   const saveUI = () => us.set(ui);
 
@@ -304,11 +313,11 @@ function mountMix(radio, opts = {}) {
 
   // ---------- markup ----------
   // SEC: the sections this engine supports (one it lacks isn't built). NAMES: their names on the tabs and RESET labels.
-  const SEC = { plays: !!plays && has("stationTypeList"), sound: has("setSound"), style: has("setStyleMix") && has("styleMixKeys"), groove: has("setGroove") && has("grooveKeys"), fx: has("setFx") && has("fxKeys"), perform: has("perfPad") && has("perfInfo") };   // 1.37: PERFORM
-  const NAMES = { plays: "Plays", sound: "Sound", style: "Style", groove: "Groove & Key", fx: "FX", perform: "Perform" };
+  const SEC = { plays: !!plays && has("stationTypeList"), inst: !!plays && !!plays.inst && has("instrumentList"), sound: has("setSound"), style: has("setStyleMix") && has("styleMixKeys"), groove: has("setGroove") && has("grooveKeys"), fx: has("setFx") && has("fxKeys"), perform: has("perfPad") && has("perfInfo") };   // 1.37: PERFORM
+  const NAMES = { plays: "Genres", inst: "Instruments", sound: "Sound", style: "Style", groove: "Groove", fx: "FX", perform: "Perform" };
   // secHTML(k, h, badge, hint, body, extra): one section: a header (its h3 is the accordion button; a scope badge such as
   // ALL STATIONS or THIS STATION; extra controls; RESET; a hint) and the body. The ids tie tabs, headers and bodies for ARIA.
-  const secHTML = (k, h, badge, hint, body, extra = "") => `<section class="mx-sec" data-sec="${k}" id="${mkid("sec-" + k)}" aria-labelledby="${mkid("h-" + k)}"><header class="mx-sh"><h3><button type="button" class="mx-acc" id="${mkid("h-" + k)}" aria-controls="${mkid("body-" + k)}">${h}<i class="mx-dot" aria-hidden="true"></i></button></h3><span class="mx-badge" data-badge="${k}">${badge}</span>${extra}${rdBtn(`data-reset="${k}"`, "RESET", `Reset ${NAMES[k]}`, k === "style" || k === "groove" ? `Back to the song as written on this station` : k === "plays" ? `Everything on for this station (you can undo it)` : k === "perform" ? `Let go of every trick (ROLL, XY). Your scenes stay` : `Back to how MDFM sounds as it is, on every station`)}<p class="mx-hint">${hint}</p></header><div class="mx-body" id="${mkid("body-" + k)}">${body}</div></section>`;
+  const secHTML = (k, h, badge, hint, body, extra = "") => `<section class="mx-sec" data-sec="${k}" id="${mkid("sec-" + k)}" aria-labelledby="${mkid("h-" + k)}"><header class="mx-sh"><h3><button type="button" class="mx-acc" id="${mkid("h-" + k)}" aria-controls="${mkid("body-" + k)}">${h}<i class="mx-dot" aria-hidden="true"></i></button></h3><span class="mx-badge" data-badge="${k}">${badge}</span>${extra}${rdBtn(`data-reset="${k}"`, "RESET", `Reset ${NAMES[k]}`, k === "style" || k === "groove" ? `Back to the song as written on this station` : k === "plays" || k === "inst" ? `Everything on for this station (you can undo it)` : k === "perform" ? `Let go of every trick (ROLL, XY). Your scenes stay` : `Back to how MDFM sounds as it is, on every station`)}<p class="mx-hint">${hint}</p></header><div class="mx-body" id="${mkid("body-" + k)}">${body}</div></section>`;
   // BYP: the engine call behind ORIGINAL (setMixBypass from 1.25 E3, setBypass before), or null: no ORIGINAL button
   const BYP = has("setMixBypass") ? "setMixBypass" : has("setBypass") ? "setBypass" : null;
   // 1.34: MIX FILE, a row under the head: a name, EXPORT, IMPORT (a hidden file picker) and the CROSSMIX length; FILES: the
@@ -332,7 +341,8 @@ function mountMix(radio, opts = {}) {
     (has("perfStats") ? `<button type="button" class="btn mx-perfbtn" data-t="perf" aria-pressed="false" title="A small readout of how the page and the music are keeping up: frame rate, the longest freeze, and whether notes arrive on time. Try it with LITE and VOID on and off">PERF</button>` : "") +
     `<div class="rd-btn mx-resetall"><button type="button" data-t="reset" aria-label="Reset everything in MIX for this station" title="Everything back: sound and EQ, this station's style and groove, and the effects"></button><small>RESET ALL</small></div><button type="button" class="btn mx-morebtn" data-t="more" aria-expanded="false" title="LITE, VOID, PERF, RESET ALL and MIX files">MORE ▾</button></div><p class="mx-car" hidden><span>CAR is playing ready-made songs, so changes come in with a later song.</span><button type="button" class="btn">GO LIVE</button></p>${FILES ? filesHTML() : ""}<p class="mx-bypnote" role="status" hidden>ORIGINAL: you're hearing the station as it is. Your mix comes back when you let go.</p>`;
   // WHAT PLAYS (1.41): filled by mountPlays once the drawer is in the page
-  if (SEC.plays) html += secHTML("plays", "WHAT PLAYS", "THIS STATION", "Tap to switch something on or off. Hold it to hear only that.", "");
+  if (SEC.plays) html += secHTML("plays", "GENRES", "THIS STATION", "Tap to switch something on or off. Hold it to hear only that.", "");
+  if (SEC.inst) html += secHTML("inst", "INSTRUMENTS", "THIS STATION", "Tap to switch one on or off. Hold it to hear only that one for its part.", "");   // 1.42: a tab of their own
   // SOUND
   // DEF: the engine's SOUND defaults (its keys decide which knobs exist); presets: [{id, name, sound}]; rooms: [{id, name}]
   const DEF = radio.soundDefaults(), presets = has("soundPresets") ? radio.soundPresets() : [], rooms = has("rooms") ? radio.rooms() : [];
@@ -1294,7 +1304,10 @@ function mountMix(radio, opts = {}) {
     S.perform = { paint() { paintScn(); }, reset() { releaseAll(); xyOff(); if (rollB) rollOff(rollB); radio.perfRoll(0); }, moved: () => false };
   }
   // WHAT PLAYS (1.41): never counts as "moved" (the dot and the MIX light are for the sound)
-  if (SEC.plays) { const pb = $p('[data-sec="plays"] .mx-body'), P = mountPlays(radio, pb, plays); if (P) S.plays = { paint: P.paint, reset: P.reset, moved: () => false }; }
+  if (SEC.plays) { const P = mountPlays(radio, { plays: $p('[data-sec="plays"] .mx-body'), inst: SEC.inst ? $p('[data-sec="inst"] .mx-body') : null }, plays);
+    // the first tab is named for what the station has: genres, shows, or both
+    const word = () => { const w = { ptrn: "Genres", cluk: "Genres" }[sid()] || "Shows", t = $p('[data-tab="plays"]'), h = $p('[data-sec="plays"] .mx-acc'); if (t) t.firstChild.data = w; if (h) h.firstChild.data = w.toUpperCase(); };
+    S.plays = { paint() { word(); P.paint(); }, reset: () => P.reset("plays"), moved: () => false }; if (SEC.inst) S.inst = { paint() {}, reset: () => P.reset("inst"), moved: () => false }; word(); radio.on && radio.on("station", word); }
   // MORE (1.41): on a phone LITE, VOID, PERF, RESET ALL and MIX FILE fold away behind one button
   { const b = $p('[data-t="more"]'); b.addEventListener("click", () => { const v = !panel.hasAttribute("data-more"); panel.toggleAttribute("data-more", v); b.setAttribute("aria-expanded", String(v)); resized(); }); }
   // CAR (1.41): while CAR plays ready-made songs nothing in MIX can be heard until the next one: say so, and offer live
@@ -1320,7 +1333,7 @@ function mountMix(radio, opts = {}) {
   { const b = $p('[data-t="reset"]'), cap = b.parentNode.querySelector("small"); let armT = 0;
     b.addEventListener("click", () => { if (!b.classList.contains("armed")) { b.classList.add("armed"); cap.textContent = "TAP AGAIN"; b.setAttribute("aria-label", "Tap again to reset everything in MIX");
         clearTimeout(armT); armT = setTimeout(() => { b.classList.remove("armed"); cap.textContent = "RESET ALL"; b.setAttribute("aria-label", "Reset everything in MIX for this station"); }, 3000); return; }
-      clearTimeout(armT); b.classList.remove("armed"); cap.textContent = "RESET ALL"; for (const k of Object.keys(S)) if (k !== "plays") S[k].reset(); led(); }); }   // 1.41: never what plays
+      clearTimeout(armT); b.classList.remove("armed"); cap.textContent = "RESET ALL"; for (const k of Object.keys(S)) if (k !== "plays" && k !== "inst") S[k].reset(); led(); }); }   // 1.41: never what plays
 
   // ---------- ORIGINAL: hold to hear the station unmixed (setMixBypass); a quick tap on touch latches it until the next tap ----------
   const ob = $p('[data-t="orig"]'), bypNote = $p(".mx-bypnote");
@@ -1411,7 +1424,8 @@ function mountMix(radio, opts = {}) {
   // Sets data-active (the shown section) and data-open (expanded) on each section. Returns true if the layout changed.
   function applyLayout(w) {
     const nl = layoutOf(w == null ? (panel.clientWidth || (panel.parentElement ? panel.parentElement.clientWidth : 1000)) : w); const changed = nl !== L; L = nl; panel.dataset.layout = L;
-    const tl2 = $p(".mx-tabs"); if (L === "tabs") tl2.setAttribute("role", "tablist"); else tl2.removeAttribute("role");
+    const tl2 = $p(".mx-tabs"), hd = $p(".mx-head"); if (L === "tabs") { if (tl2.parentNode === hd) hd.after(tl2); } else if (tl2.parentNode !== hd) hd.insertBefore(tl2, hd.children[1] || null);   // 1.42: see the CSS
+    if (L === "tabs") tl2.setAttribute("role", "tablist"); else tl2.removeAttribute("role");
     for (const t of tabs) { const k = t.dataset.tab, sec = $p(`.mx-sec[data-sec="${k}"]`);
       if (L === "tabs") { t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(k === ui.section)); t.tabIndex = k === ui.section ? 0 : -1; t.classList.toggle("on", k === ui.section); sec.setAttribute("role", "tabpanel"); sec.setAttribute("aria-labelledby", t.id); }
       else { t.removeAttribute("role"); t.removeAttribute("aria-selected"); t.tabIndex = 0; t.classList.toggle("on", L === "acc" && !!ui.acc[k]); sec.removeAttribute("role"); sec.setAttribute("aria-labelledby", mkid("h-" + k)); }
@@ -1426,6 +1440,8 @@ function mountMix(radio, opts = {}) {
   const showSec = (k, focus) => { const sec = $p(`.mx-sec[data-sec="${k}"]`); if (!sec) return;
     if (L === "tabs") { ui.section = k; } else if (L === "acc") { ui.acc[k] = true; ui.section = k; } else ui.section = k;
     saveUI(); applyLayout(); resized(); eqWake();
+    // 1.42: from further down a section, a new tab starts at its top, just under the pinned tabs
+    if (L === "tabs" && !panel.hidden) { const bar = $p(".mx-tabs").getBoundingClientRect(), d = sec.getBoundingClientRect().top - bar.bottom; if (d < 0) win.scrollBy({ top: d - 6, behavior: "instant" }); }
     if (L !== "tabs") setTimeout(() => sec.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" }), 30);
     if (focus) { const t = $p(`[data-tab="${k}"]`); t && t.focus({ preventScroll: true }); } };
   // tab clicks; in tabs layout Left/Right move between tabs with wrap-around (ARIA tabs pattern)
@@ -1624,12 +1640,12 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mx-car{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.35);font-size:.85rem}.mx-car[hidden]{display:none}.mx-car span{flex:1}.mixdrawer .mx-car .btn{min-height:44px;flex:none}
 /* 1.41 WHAT PLAYS */
 .pl{display:grid;gap:10px;min-width:0}.pl [hidden]{display:none!important}
-.pl-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mixdrawer .pl-seg .btn{min-height:44px;font-size:.74rem;letter-spacing:.06em}.mixdrawer .pl-seg .btn[aria-pressed=true]{box-shadow:inset 0 0 0 2px #7fe22a;color:#7fe22a}
+.pl-top{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:6px}.mixdrawer .pl-top .btn{min-height:48px;font-size:.78rem;letter-spacing:.06em}.pl-note{margin:0;font-size:.82rem;opacity:.85}
 .pl-find{width:100%;box-sizing:border-box;min-height:44px;font:16px/1.2 inherit;font-size:16px;padding:0 12px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.45);color:#e6e6ee}
 .pl-only{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 2px #ffd23f;color:#ffd23f;font-weight:700}.pl-only span{flex:1;min-width:0}.mixdrawer .pl-only .btn{min-height:44px;font-size:.72rem}
 .pl-body{display:grid;gap:6px;min-width:0}.pl-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;min-width:0}
 .mixdrawer .pl-chip{min-height:44px;min-width:0;padding:6px 10px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;white-space:normal;font-size:.8rem;line-height:1.15;overflow-wrap:anywhere;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.mixdrawer .pl-chip[aria-pressed=true]{box-shadow:inset 3px 0 0 #7fe22a,inset 0 0 0 1px rgba(127,226,42,.55)}.mixdrawer .pl-chip[aria-pressed=false]{opacity:.62}.mixdrawer .pl-chip[aria-pressed=false]>span{text-decoration:line-through}
+.mixdrawer .pl-chip[aria-pressed=true]{box-shadow:inset 0 0 0 2px #7fe22a;color:#7fe22a}.mixdrawer .pl-chip[aria-pressed=false]{opacity:.72}
 .pl-chip small,.pl-own small{display:block;font-size:.68rem;opacity:.75;font-weight:400}.pl-own{padding:6px 10px;font-size:.8rem;opacity:.75;align-self:center}
 .pl-ghd{display:flex;gap:6px;align-items:stretch}.mixdrawer .pl-fold{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;text-align:left}.pl-fold b{flex:1;min-width:0}.pl-fold::before{content:"▸"}.pl-fold[aria-expanded=true]::before{content:"▾"}
 .pl-count{font-size:.74rem;opacity:.8;white-space:nowrap}.pl-group.off .pl-fold{opacity:.6}.mixdrawer .pl-all{min-height:44px;min-width:52px;padding:0 8px;font-size:.68rem}.pl-group>.pl-chips{padding:6px 0 8px}
@@ -1792,7 +1808,7 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mixdrawer:is([data-layout=board],[data-layout=acc]) .mx-fxgrid>[data-card=move]{grid-column:span 2}
 .mixdrawer[data-layout=board] .mx-in{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
 .mixdrawer[data-layout=board] .mx-in>:not(.mx-sec){grid-column:1/-1}
-.mixdrawer[data-layout=board] .mx-sec[data-sec=plays],.mixdrawer[data-layout=board] .mx-sec[data-sec=sound],.mixdrawer[data-layout=board] .mx-sec[data-sec=fx],.mixdrawer[data-layout=board] .mx-sec[data-sec=perform]{grid-column:1/-1}
+.mixdrawer[data-layout=board] .mx-sec:is([data-sec=plays],[data-sec=inst]),.mixdrawer[data-layout=board] .mx-sec[data-sec=sound],.mixdrawer[data-layout=board] .mx-sec[data-sec=fx],.mixdrawer[data-layout=board] .mx-sec[data-sec=perform]{grid-column:1/-1}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=style]{grid-column:1/6}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=groove]{grid-column:6/-1}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=style]:not(:has(~ .mx-sec[data-sec=groove])){grid-column:1/-1}
@@ -1801,8 +1817,13 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mixdrawer[data-layout=board] .mx-soundgrid>.mx-eq{grid-column:1;grid-row:span 2}
 .mixdrawer[data-layout=board] .mx-close{justify-self:center}
 .mixdrawer[data-layout=acc] .mx-sec:not([data-open])>.mx-body,.mixdrawer[data-layout=acc] .mx-sec:not([data-open]) .mx-sh>.mx-hint{display:none}
-.mixdrawer[data-layout=tabs] .mx-tabs{position:sticky;top:0;z-index:4;flex-basis:100%;flex-wrap:nowrap;padding:4px 0;background:inherit}
-.mixdrawer[data-layout=tabs] .mx-tabs>.btn{flex:1 1 auto;padding:0 5px;min-width:0;font-size:.72rem;letter-spacing:.02em}
+/* 1.42: the tabs stay at the top of a phone's screen while you scroll (applyLayout moves them out of the head, whose height
+   would stop them), four to a row, in the phone's own narrower font so every name fits; the "moved" dot sits in the corner */
+.mixdrawer[data-layout=tabs] .mx-tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:6px 0;margin:-2px 0;background:var(--v-bg,#24252b);box-shadow:0 8px 8px -6px rgba(0,0,0,.6)}
+html[data-phone] .mixdrawer[data-layout=tabs] .mx-tabs{background:#1b1c21}
+.mixdrawer[data-layout=tabs] .mx-tabs::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:env(safe-area-inset-top,0px);background:inherit}
+.mixdrawer[data-layout=tabs] .mx-tabs>.btn{position:relative;padding:0 2px;min-width:0;min-height:42px;font:600 12px/1.1 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.mixdrawer[data-layout=tabs] .mx-tabs .mx-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;margin:0}
 .mixdrawer[data-layout=tabs] .mx-sec:not([data-active]){display:none}
 .mixdrawer[data-layout=tabs] .mx-sec{padding:10px 8px}
 .mixdrawer[data-layout=tabs] .mx-card{padding:8px}

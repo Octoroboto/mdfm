@@ -50,6 +50,7 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.bounces = false
         web.scrollView.delaysContentTouches = false               // knobs and pads react at once
         #if DEBUG
         web.isInspectable = true                                  // Safari › Develop on the Mac can look inside a test build
@@ -62,8 +63,12 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
             self?.call("__mdfmCar", report)
         }
         player.onRemote = { [weak self] command in self?.call("__mdfmRemote", command) }
+        NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.tellHeat() } }
         web.load(URLRequest(url: Self.home))
     }
+
+    /// Tells the page how hot the phone is, so the engine can ease off before the music stutters.
+    private func tellHeat() { call("__mdfmHeat", ProcessInfo.processInfo.thermalState.rawValue) }
 
     /// Calls window.<function>(value) in the page. The value travels as JSON, so nothing in a title can break out.
     private func call(_ function: String, _ value: Any) {
@@ -74,6 +79,8 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
 
     func phaseChanged(active now: Bool) {
         active = now
+        web.scrollView.panGestureRecognizer.isEnabled = true
+        player.keepAwake(!now)
         player.metersOn = now                                     // no meters to draw while nobody is looking
         guard now else { return }
         if needsReload { needsReload = false; resume = player.isPlaying; web.load(URLRequest(url: Self.home)) }
@@ -111,6 +118,7 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
             if Self.noHold { replyHandler(true, nil); return }
             #endif
             player.setLive(m["on"] as? Bool ?? false, title: text("title"), artist: text("artist"), station: text("station")); replyHandler(true, nil)
+        case "grip": web.scrollView.panGestureRecognizer.isEnabled = !(m["on"] as? Bool ?? false); replyHandler(true, nil)
         case "clear": player.clearWaiting(); replyHandler(true, nil)
         case "skip": player.skip(); replyHandler(true, nil)
         case "stop": player.stop(fade: number("fade")); replyHandler(true, nil)
@@ -158,6 +166,7 @@ final class RadioHost: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWit
             self.call("__mdfmRemote", "play")
         } }
         #endif
+        tellHeat()
         guard resume else { return }
         resume = false; player.stop(fade: 1); call("__mdfmRemote", "play")
     }

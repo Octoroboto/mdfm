@@ -10,6 +10,8 @@ header.top .hrow>.lcd{container-type:inline-size}   /* the display is a size con
 header.top .lcd h1{font-size:clamp(1.5rem,min(6vw,10.5cqi),4.2rem);white-space:nowrap}
 header.top .lede.cap{color:var(--lcd);min-height:2.4em;font-size:1.05rem}
 header.top .lcd.viz{min-height:110px}
+/* 1.42: on a phone the song line always takes three lines, so a longer title never pushes the controls down */
+@media (max-width:640px){header.top #np{height:3.6em;overflow:hidden}}
 @media (min-width:1100px){header.top .lcd.viz{min-height:160px}}
 .wrap>.grid{grid-template-columns:minmax(0,1fr)!important}   /* one column: the station panel spans the page (the receiver's grid has more) */
 .station{gap:12px}
@@ -188,3 +190,11 @@ html[data-skin="analyze-pics"] .setsec>summary .setcount{color:#555}   /* 1.32: 
   .dock .dockpw[aria-pressed=true]{color:#7fe22a;box-shadow:inset 0 0 0 2px #7fe22a}
   html.docked body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 }
+
+/* 1.42 the iPhone app's page (html[data-phone], dist/phone.html): listening and mixing PTRN, nothing else. What's hidden here
+   isn't drawn either: the meters and the visualizer skip themselves when they're off the screen. */
+html[data-phone] :is(.vizwrap,.vu,.status,.vol,.mixer,.looks,.deck.pinfoot,footer,[data-t=void],[data-t=lite],.setsec[data-station],.setsec[data-sec=inst],.setsec[data-sec=slack],label:has(#vizOn)){display:none!important}
+html[data-phone] .mx-scope{display:none}   /* there is only PTRN */
+html[data-phone] header.top #cap{height:2.4em;min-height:0;overflow:hidden}
+html[data-phone] *{animation:none!important;transition:none!important}
+html[data-phone] .station .strow{display:block}

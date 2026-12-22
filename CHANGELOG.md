@@ -2,6 +2,15 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.42.0 (2026-12-22, Rob)
+- **The iPhone app plays the live station, like the artifact** (the same instruments, blends and song lengths). Version 0.1.0 started with CAR on, which plays songs one at a time with no blends. Warm sound is off until switched on.
+- **The iPhone app is PTRN and VOID only** (`dist/phone.html`, 3.6 MB instead of 11.5): no meters, visualizer, other skins, other stations or animations. The full page is unchanged.
+- **It eases off before it stutters:** if the phone gets hot or the audio falls behind, the engine uses lighter voices for a while (`setStress`), and goes back once it's calm.
+- **GENRES (or SHOWS) and INSTRUMENTS are separate tabs in MIX.** Each has ALL and NONE for everything in it, and HEAR IT NOW. Every group has its own ALL and NONE. NONE leaves the tags, IDs and ads alone.
+- **The REAL pack is off for good.** Its instruments are never picked and aren't listed.
+- **Controls stay under your finger on a phone:** the song line has a fixed height, and MIX scrolls to match if anything above moves. The app also stops the page scrolling while a dial, fader or pad is held.
+- iPhone app 0.2.0: stays awake in the background while the live station plays, with the song and buttons on the lock screen.
+
 ## 1.41.0 (2026-12-22, Rob)
 - **WHAT PLAYS is the first tab in MIX.** It shows only the station on air: its genres or shows, and the instruments, as chips. On a phone these were up to 13 screens down, in Settings.
   - Tap: on or off. **Hold: only that one**, and a new song comes in right away. PUT THE REST BACK undoes it.

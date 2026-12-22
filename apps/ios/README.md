@@ -1,10 +1,10 @@
-# MDFM for iPhone and iPad (0.1.0)
+# MDFM for iPhone and iPad (0.2.0)
 
-The same radio page as everywhere else (`dist/radio.html`, copied in at build time), inside a small Swift app that adds:
+PTRN, live, in the VOID look: the same engine as everywhere else in a slimmer page (`dist/phone.html`, copied in at build time), inside a small Swift app that adds:
 
 - **Voices as audio** (`Speech.swift`): Apple's voices are rendered and mixed into the music, so a line no longer interrupts it.
-- **A native player** (`RadioPlayer.swift`): plays CAR's finished songs, with lock-screen, headphone and CarPlay buttons. If iOS pauses the page while the phone is locked, recent songs repeat until new ones arrive.
-- **Warm sound** (Settings › MDFM): a gentle EQ on those songs.
+- **The lock screen** (`RadioPlayer.swift`): keeps the app awake in the background while the live station plays, and plays CAR's finished songs itself, with lock-screen, headphone and CarPlay buttons. If iOS pauses the page while the phone is locked, recent songs repeat until new ones arrive.
+- **Warm sound** (Settings › MDFM): a gentle EQ on CAR's songs, off at first.
 
 Needs Xcode 16 or later and iOS 17 or later.
 
@@ -22,4 +22,4 @@ A free Apple account's signature lasts 7 days; run `install.sh` again to renew i
 - `BUILD_ONLY=1 zsh apps/ios/install.sh`: compiles for the simulator, no signing.
 
 ## Status
-Not in 0.1.0: live weather, sports, news and headlines, and live content updates (each build carries its own copy of the page).
+Not in it: live weather, sports, news and headlines, and live content updates (each build carries its own copy of the page).

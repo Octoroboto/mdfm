@@ -8,7 +8,7 @@
 #        BUILD_ONLY=1 zsh install.sh  compiles for the simulator without signing
 set -euo pipefail
 cd "$(dirname "$0")"
-[[ -f ../../dist/radio.html ]] || { echo "dist/radio.html is missing: run npm run build in the mdfm folder first"; exit 1; }
+[[ -f ../../dist/phone.html ]] || { echo "dist/phone.html is missing: run npm run build in the mdfm folder first"; exit 1; }
 if [[ -n "${BUILD_ONLY:-}" ]]; then
   xcodebuild -project MDFM.xcodeproj -target MDFM -configuration Release -sdk iphonesimulator SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO -quiet build
   echo "BUILD_OK"; exit 0

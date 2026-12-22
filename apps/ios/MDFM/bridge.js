@@ -4,16 +4,17 @@
      tts(spec)      speaks a line with Apple's voices as audio (Speech.swift), so it plays inside the music
      live(s)        the live station started, stopped or changed song: keeps the app awake and fills in the lock screen
      carOut         takes CAR's finished songs for the phone's own player (RadioPlayer.swift; see opts.carOut in src/engine.js)
-     onCarState(f)  what the player is doing: {playing, waiting, spec, levels}
+    onCarState(f)  what the player is doing: {playing, waiting, spec, levels}
+     onHeat(f)      how hot the phone is (0 fine .. 3 critical)
      onRemote(f)    lock screen, headphone and CarPlay buttons: "play" | "stop" | "toggle" | "skip"
      saveFile(b, n) opens the share sheet with the file
    Everything goes through one message handler, "mdfm", whose postMessage returns a promise with Swift's reply. */
 (() => {
   const send = m => window.webkit.messageHandlers.mdfm.postMessage(m);
-  let carF = null, remoteF = null, queued = [];
+  let carF = null, remoteF = null, heatF = null, queued = [];
   // 1.42: the app plays the live station, exactly as the artifact does (its instruments, blends and song lengths). 0.1.0 started
   // with CAR on, which plays songs one at a time with no blends: switch that off once. After that CAR is the listener's choice.
-  try { if (localStorage.getItem("mdfmPhone") !== "2") { localStorage.setItem("mdfmPhone", "2"); localStorage.setItem("mdfmCar", "0"); if (!localStorage.getItem("mdfmStation")) localStorage.setItem("mdfmStation", "ptrn"); } } catch (e) {}
+  try { if (localStorage.getItem("mdfmPhone") !== "2") { localStorage.setItem("mdfmPhone", "2"); localStorage.setItem("mdfmCar", "0"); localStorage.setItem("mdfmStation", "ptrn"); } } catch (e) {}
   // toB64(u8) / fromB64(s): bytes <-> base64, in 32 KB pieces (fromCharCode has an argument limit). Messages can't carry raw bytes.
   const toB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
   const fromB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -39,10 +40,16 @@
     // song on the lock screen and sends its buttons here (RadioPlayer.setLive)
     live(s) { send({ op: "live", on: !!s.on, title: String(s.title || ""), artist: String(s.artist || ""), station: String(s.station || "") }); },
     tts: async spec => fromB64(await send({ op: "tts", text: String(spec.text || ""), voice: String(spec.voice || ""), rate: +spec.rate || 1, pitch: +spec.pitch || 1 })),
+    onHeat(f) { heatF = f; },
     onCarState(f) { carF = f; }, onRemote(f) { remoteF = f; for (const c of queued) f(c); queued = []; },
     async saveFile(bytes, name) { const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes); await send({ op: "save", name: String(name || "MDFM.mp3"), data: toB64(u) }); return { path: String(name || "MDFM.mp3") }; },
   };
-  // Swift calls these two.
+  // While a finger is on a dial, fader or pad, the phone's own scrolling is off, so the page can't slide under it.
+  const GRIP = ".mx-k,.mx-ft,.mx-num .lcd,.mx-padbox,.mx-eqg,.mx-xy,.mx-pfpad,[data-roll],.rd-knob"; let grip = 0;
+  addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(GRIP) && !grip++) send({ op: "grip", on: true }); }, true);
+  for (const ev of ["pointerup", "pointercancel"]) addEventListener(ev, () => { if (grip) { grip = 0; send({ op: "grip", on: false }); } }, true);
+  // Swift calls these three.
   window.__mdfmCar = st => { if (carF) carF(st); };
+  window.__mdfmHeat = h => { if (heatF) heatF(h); };
   window.__mdfmRemote = c => { if (remoteF) remoteF(c); else queued.push(c); };
 })();

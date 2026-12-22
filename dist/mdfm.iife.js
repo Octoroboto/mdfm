@@ -19349,7 +19349,10 @@ const INSTR={};   // key -> false when switched off in Settings
 // poolEntry(cat, id): the POOL entry covering instrument id in category cat (kit, bass, keys, lead, pad)
 const poolEntry=(cat,id)=>POOL.find(p=>p[2]===cat&&p[4].includes(id));
 // poolOn(cat, id): false only when that instrument is switched off in Settings (unlisted ones are always on)
-const poolOn=(cat,id)=>{ const e=poolEntry(cat,id); return !e||INSTR[e[0]]!==false; };
+// 1.42: the REAL pack (since "1.39") is off for good (Rob): never picked, and not in the lists. Its voices stay in the code, so
+// old saved songs and MIX files still load.
+const poolGone=e=>e[3]==="1.39";
+const poolOn=(cat,id)=>{ const e=poolEntry(cat,id); return !e||(INSTR[e[0]]!==false&&!poolGone(e)); };
 // off in Settings: another the genre likes, else anything that's on in that category, else (everything off) the genre's own
 // poolFix(cat, id, cands, own): id if it's on; else a pick (R()) from cands that are on; else anything on in the
 // category; else own (the genre's own) or id
@@ -19438,12 +19441,12 @@ CHX.wurli=(s,t,i,n,c)=>{ if(c==="stab"){ if("x..x..x.x.....x."[i]==="x") M.wurli
    Each has a Settings › Instruments switch (since "1.30"), shows in "Playing now", and comes up in the genres that
    suit it. */
 const NLV={marimba:0.398,kalimba:0.305,celesta:1.000,plharp:0.525,koto:0.631,suitcase:0.224,felt:0.178,upiano:0.345};   // levels, measured solo against the piano, rhodes and vibes (p75 of 300 ms windows)
-const LEAN=()=>LITE&&!isOff(ctx);   // LITE (MIX open on a phone): the quietest partials are left out live; a Save keeps them all
+const LEAN=()=>(LITE||STRESS>0)&&!isOff(ctx);   // LITE (MIX open on a phone): the quietest partials are left out live; a Save keeps them all
 // partials(dst, t, f, P, end, att, rl): rings a set of sine partials on fundamental f Hz into dst from time t. P: list
 // of [frequency ratio, peak level, decay time constant (s)]. Each rises over att seconds and decays at its own rate,
 // until it has died away (4 time constants) or end, whichever comes first; cut short at end, it fades over rl seconds.
 // Partials over 16 kHz or too quiet are left out (in LEAN, also all but the first four kept).
-function partials(dst,t,f,P,end,att=.0015,rl=.15){ const ln=LEAN(); let k=0; for(const [r,a,dk] of P){ const fn=f*r; if(fn>16000||a<(ln?.012:.004)||(ln&&k>=4)) continue; k++;
+function partials(dst,t,f,P,end,att=.0015,rl=.15){ const ln=LEAN(); let k=0; for(const [r,a,dk] of P){ const fn=f*r; if(fn>16000||a<(ln?.012:.004)||(ln&&k>=(STRESS>1?3:4))) continue; k++;
     const o=osc("sine",fn),g=ctx.createGain(),e=Math.max(t+.05,Math.min(end,t+dk*4)),fr=end<t+dk*4?rl:.06;   // fr: a damped note fades over rl (a felt or a damper), not in a click
     g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(a,t+att); g.gain.setTargetAtTime(.0001,t+att,dk); g.gain.setValueAtTime(Math.max(.0001,a*Math.exp(-(e-t-att)/dk)),e); g.gain.exponentialRampToValueAtTime(.0001,e+fr);
     o.connect(g); g.connect(dst); o.start(t); o.stop(e+fr+.02); } }
@@ -20574,6 +20577,10 @@ const PERF={steps:0,late:0,tight:0,minLead:9};
 function pStep(t,late){ if(t<=late){ PERF.late++; return false; } const lead=t-ctx.currentTime; PERF.steps++; if(lead<.03) PERF.tight++; if(lead<PERF.minLead) PERF.minLead=lead; return true; }
 // MX_CULL: .1 (20 dB as an amplitude ratio) for mxCull; CULL_TEST: set by the bench
 const MX_CULL=.1; let CULL_TEST=false;
+/* STRESS (1.42): 0 normally. The phone can't keep up (it's hot, or the audio clock is falling behind): 1 = LITE's lighter
+   voices even with MIX closed; 2 = also drop the quieter copy of a style blend sooner, and thin the partials further.
+   Set by the page's watch (setStress); only live sound changes, a Save stays full. */
+let STRESS=0;
 const mxCull=()=>LITE&&(!isOff(ctx)||CULL_TEST);   // live only (a Save keeps both copies); CULL_TEST lets the bench measure it offline
 // AHEAD(): how far ahead to schedule (seconds): 1.6 in a hidden tab (its timers slow to once a second), .5 in LITE, else .25
 const AHEAD=()=>(typeof document!=="undefined"&&document.hidden)?1.6:(LITE?.5:.25);
@@ -20682,7 +20689,7 @@ function morphCall(id,role,vi,f,self,s,a){
       if(t!==info.t) t=Math.max(ctx.currentTime,t); }   // never into the past
     const sm=D0.inst&&D0.inst[role]===mxNm?1/((MX_TRIM[dir]&&MX_TRIM[dir][role])||1):MX_OLV[mxNm]||1;   // level-matched to the instrument it stands in for (an 808 is louder than a picked bass); the same instrument stays as loud
     if(mxCull()&&og>.001&&sg>.001){ const es=sg*sm, r=es/og, p=Math.sqrt(og*og+es*es);   // 1.27 LITE: at the edges of a blend, the copy 20 dB or more under the other is left out (the other takes its power)
-      if(r<MX_CULL){ og=p; sg=0; } else if(r>1/MX_CULL){ sg=p/sm; og=0; } }
+      const q=STRESS>1?.3:MX_CULL; if(r<q){ og=p; sg=0; } else if(r>1/q){ sg=p/sm; og=0; } }
     if(og>.001){ const b=[...a]; b[vi]=vel*og; b[0]=t; f.call(self,s,...b); }   // the song's own part, at og
     sg*=sm;
     if(sg>.001){ const fn=mxFn(dir,role); if(fn){ const I={...info,t,pos,w:R0.x,bar:s.mxG?s.mxG.bar:0};
@@ -21746,6 +21753,7 @@ return {
   isOn(){ return on; },
   // playFresh() (1.41): hear a change of genres or instruments now: on to a new song. CAR's ready-made songs are dropped, and the
   // live station plays until the first new one is made.
+  setStress(v){ STRESS=Math.max(0,Math.min(2,v|0)); return STRESS; }, getStress(){ return STRESS; },   // 1.42
   playFresh(){ if(!on) return false; if(CAR){ carApi=this; setCar(false); setCar(true); } else STN[station].skip(); return true; },
   skip(){ if(!carSkip()) STN[station].skip(); },   // 1.38: in CAR, SKIP moves the queued song up
   spotNow(kind){ STN[station].spot(kind); },
@@ -21896,8 +21904,8 @@ return {
   /* Instruments (1.23): the pool MDFM 99.9 and PTRN 101.1 pick from. instrumentList() gives [key, label, category
      (kit, bass, keys, lead, pad), since ("classic" = MDFM before 1.22, "1.22" = came with PTRN, "1.23" = new)];
      setInstruments({key: false}) switches one off (from the next song). Everything off in a category: the genre's own. */
-  instrumentList(){ return POOL.map(([k,l,c,s])=>[k,l,c,s,s==="1.30"?"highend":s==="1.39"?"real":null]); },   // 1.39: "real": the REAL pack box   // 1.30: a fifth item, the pack ("highend": Settings shows these in a High-end pack box)
-  getInstruments(){ return Object.fromEntries(POOL.map(([k])=>[k,INSTR[k]!==false])); },
+  instrumentList(){ return POOL.filter(e=>!poolGone(e)).map(([k,l,c,s])=>[k,l,c,s,s==="1.30"?"highend":s==="1.39"?"real":null]); },   // 1.39: "real": the REAL pack box   // 1.30: a fifth item, the pack ("highend": Settings shows these in a High-end pack box)
+  getInstruments(){ return Object.fromEntries(POOL.filter(e=>!poolGone(e)).map(([k])=>[k,INSTR[k]!==false])); },
   /* 1.28: what the song on air is playing: [{role, cat, id, key, label, on}] (key null = not in the pool, can't be switched off).
      Pass a nowplaying object to describe that song instead. Empty on talk, WYBC, HEARYE and PTLK. */
   instrumentsNow(np){ const n=np||nowPlaying, L=n&&Array.isArray(n.inst)?n.inst:[];
@@ -22397,26 +22405,28 @@ function mixApply(radio, data, { crossmix = 4, emit = () => {}, onFrame = null }
     tick(); });
 }
 
-/* WHAT PLAYS (1.41): MIX's first tab, MDFM.mountPlays. It shows only the station on air: its genres or shows, and (MDFM, PTRN
-   and CLUK) the instruments, as chips you tap on and off. Before this the lists were in Settings, up to 13 phone screens down.
+/* WHAT PLAYS (1.41; two tabs since 1.42): MIX's GENRES / SHOWS and INSTRUMENTS tabs, mountPlays. They show only the station on
+   air, as chips you tap on and off. Before this the lists were in Settings, up to 13 phone screens down.
    It keeps no switches of its own. The checkboxes in Settings stay the truth: a chip ticks its checkbox and fires the list's
    "change", so the page's own handler tells the engine and saves it, and both places always agree.
      tap             on / off (from the next song)
      hold / right-click   ONLY this one: a genre silences the other genres, an instrument the others of its kind. A bar at
                      the top puts the rest back.
-     search          finds genres, shows and instruments by name
+     ALL / NONE      everything in the tab at once (the tags, IDs and ads stay as they are), or one group
+     HEAR IT NOW     on to a new song with what's picked, instead of waiting for this one to end
+     search          finds by name
      SAVE SET        keeps this station's genres and instruments under a name; tap the name to bring them back
-   mountPlays(radio, box, {lists, inst}): lists = {stationId: {box: element, attr}}, inst = {box, attr}: where the checkboxes
-   are and the attribute holding each one's key. Returns {paint, reset}, or null with nothing to show.
-   localStorage: mdfmPlaysUI {tab, open: {group: true}}, mdfmPlaysOnly {stationId: {label, types, inst}} (what to put back),
+   mountPlays(radio, {plays: box, inst: box}, {lists, inst}): lists = {stationId: {box: element, attr}}, inst = {box, attr}: where the checkboxes
+   are and the attribute holding each one's key. Returns {paint, reset(kind)}, or null with nothing to show.
+   localStorage: mdfmPlaysUI {open: {group: true}}, mdfmPlaysOnly {stationId: {label, types, inst}} (what to put back),
    mdfmSets {stationId: [{name, types, inst}]}. */
-function mountPlays(radio, box, { lists = {}, inst = null } = {}) {
-  if (!box || !radio || typeof radio.stationTypeList !== "function") return null;
-  const doc = box.ownerDocument, win = doc.defaultView || window;
+function mountPlays(radio, boxes, { lists = {}, inst = null } = {}) {
+  if (!boxes || !boxes.plays || !radio || typeof radio.stationTypeList !== "function") return null;
+  const doc = boxes.plays.ownerDocument, win = doc.defaultView || window;
   const load = k => { try { const v = JSON.parse(localStorage.getItem(k) || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const ui = { tab: "plays", open: {}, ...load("mdfmPlaysUI") }, only = load("mdfmPlaysOnly"), sets = load("mdfmSets"); if (!ui.open || typeof ui.open !== "object") ui.open = {};
-  let q = "", editing = false, naming = false, swallow = false;   // swallow: lifting the finger after a hold must not count as a tap on whatever is under it by then
+  const ui = { open: {}, ...load("mdfmPlaysUI") }, only = load("mdfmPlaysOnly"), sets = load("mdfmSets"); if (!ui.open || typeof ui.open !== "object") ui.open = {};
+  let editing = false, naming = "", swallow = false;   // naming: the tab whose SAVE SET form is open.   // swallow: lifting the finger after a hold must not count as a tap on whatever is under it by then
   const sid = () => (radio.getStation && radio.getStation() ? radio.getStation().id : "mdfm"), HASINST = ["mdfm", "ptrn", "cluk"];
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (cls, text, fn) => { const b = el("button", "btn " + cls, text); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
@@ -22439,6 +22449,8 @@ function mountPlays(radio, box, { lists = {}, inst = null } = {}) {
   // hear(): let the change be heard now rather than after this song: on to the next one (CAR starts over from live)
   const hear = () => { try { if (radio.isOn() && radio.playFresh) radio.playFresh(); } catch (e) {} };
   const solo = (kind, r) => { remember(`Only ${r.label}`); write(kind, Object.fromEntries(rows(kind).filter(x => x.scope === r.scope).map(x => [x.k, x.k === r.k]))); try { win.navigator.vibrate && win.navigator.vibrate(12); } catch (e) {} hear(); paint(); };
+  // main(kind): what the tab's own ALL / NONE and "nothing picked" are about: not the tags, IDs, callers and ads
+  const main = kind => rows(kind).filter(r => kind === "inst" || !["Voice", "On the air"].includes(r.group));
   // ===== drawing =====
   // chip(kind, r, small): one switch. A press of 450 ms without moving is ONLY.
   const chip = (kind, r, small) => { const b = btn("pl-chip"); b.dataset.k = r.k; b.dataset.kind = kind; b.append(el("span", "", r.label)); if (small) b.append(el("small", "", small)); b.setAttribute("aria-pressed", String(r.cb.checked));
@@ -22451,46 +22463,51 @@ function mountPlays(radio, box, { lists = {}, inst = null } = {}) {
     return b; };
   // groupEl(kind, name, L, open): a group: its name and count (tap to fold), ALL / NONE, and its chips when open
   const groupEl = (kind, name, L, open) => { const g = el("div", "pl-group"), hd = el("div", "pl-ghd"), f = btn("pl-fold"), id = kind + ":" + sid() + ":" + name;
-    f.setAttribute("aria-expanded", String(open)); f.append(el("b", "", name), el("span", "pl-count")); f.addEventListener("click", () => { ui.open[id] = !open; save("mdfmPlaysUI", ui); paint(); const again = [...box.querySelectorAll(".pl-fold")].find(x => x.dataset.id === id); if (again) again.focus({ preventScroll: true }); }); f.dataset.id = id; hd.append(f);
-    if (L.length > 1 && open) for (const [t, v] of [["ALL", true], ["NONE", false]]) { const b = btn("pl-all", t, () => { write(kind, Object.fromEntries(L.map(r => [r.k, v]))); sync(); }); b.setAttribute("aria-label", `${t === "ALL" ? "All" : "None"} of ${name}`); hd.append(b); }
+    f.setAttribute("aria-expanded", String(open)); f.append(el("b", "", name), el("span", "pl-count")); f.addEventListener("click", () => { ui.open[id] = !open; save("mdfmPlaysUI", ui); paint(); const again = [...doc.querySelectorAll(".pl-fold")].find(x => x.dataset.id === id); if (again) again.focus({ preventScroll: true }); }); f.dataset.id = id; hd.append(f);
+    if (L.length > 1) for (const [t, v] of [["ALL", true], ["NONE", false]]) { const b = btn("pl-all", t, () => { write(kind, Object.fromEntries(L.map(r => [r.k, v]))); sync(); }); b.setAttribute("aria-label", `${t === "ALL" ? "All" : "None"} of ${name}`); hd.append(b); }
     g.append(hd); g._L = L; if (open) { const c = el("div", "pl-chips"); for (const r of L) c.append(chip(kind, r)); g.append(c); } return g; };
   const count = g => { const n = g._L.filter(r => r.cb.checked).length; g.querySelector(".pl-count").textContent = `${n} of ${g._L.length}`; g.classList.toggle("off", !n); };
-  // sync(): the chips' lights and the counts, without rebuilding anything (so a finger or the focus stays where it is)
-  const sync = () => { const by = { plays: new Map(rows("plays").map(r => [r.k, r])), inst: new Map(rows("inst").map(r => [r.k, r])) };
-    for (const b of box.querySelectorAll(".pl-chip[data-k]")) { const r = by[b.dataset.kind].get(b.dataset.k); if (r) b.setAttribute("aria-pressed", String(r.cb.checked)); } for (const g of box.querySelectorAll(".pl-group")) count(g); };
-  // the fixed parts: the ONLY bar, saved sets, tabs and search; then the changing body
-  const bar = el("div", "pl-only"), setRow = el("div", "pl-sets"), seg = el("div", "pl-seg"), find = el("input", "pl-find"), body = el("div", "pl-body"); bar.setAttribute("role", "status");
-  find.type = "search"; find.placeholder = "Search"; find.setAttribute("aria-label", "Search genres, shows and instruments"); find.autocomplete = "off"; find.spellcheck = false; find.setAttribute("enterkeyhint", "search");
-  find.addEventListener("input", () => { q = find.value.trim().toLowerCase(); paintBody(); }); find.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") find.blur(); });
-  box.addEventListener("pointerdown", () => { swallow = false; }, true); box.addEventListener("click", e => { if (swallow && e.detail > 0) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-  box.classList.add("pl"); box.append(bar, seg, find, body, setRow);
-  // paintSets(): SAVE SET, the saved sets, and EDIT (tap a set to delete it)
-  function paintSets() { const s = sid(), L = Array.isArray(sets[s]) ? sets[s] : []; setRow.textContent = ""; setRow.append(el("b", "", "SETS"));
-    for (const x of L) { const b = btn("pl-set" + (editing ? " del" : ""), (editing ? "✕ " : "") + x.name, () => { if (editing) { sets[s] = L.filter(y => y !== x); if (!sets[s].length) editing = false; save("mdfmSets", sets); paintSets(); return; }
-        delete only[s]; save("mdfmPlaysOnly", only); write("plays", x.types); write("inst", x.inst); hear(); paint(); }); b.setAttribute("aria-label", `${editing ? "Delete" : "Play"} the set ${x.name}`); setRow.append(b); }
-    if (naming) { const f = el("form", "pl-name"), i = el("input", "pl-find"), ok = btn("", "SAVE"); i.maxLength = 40; i.placeholder = "Goth night"; i.setAttribute("aria-label", "Name for this set"); ok.type = "submit"; i.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") { naming = false; paintSets(); } });
-      f.append(i, ok, btn("", "CANCEL", () => { naming = false; paintSets(); })); f.addEventListener("submit", e => { e.preventDefault(); const name = i.value.trim(); if (!name) { i.focus(); return; }
-        sets[s] = [...L.filter(y => y.name.toLowerCase() !== name.toLowerCase()), { name, types: read("plays"), inst: read("inst") }].slice(-16); naming = false; save("mdfmSets", sets); paintSets(); }); setRow.append(f); i.focus({ preventScroll: true }); }
-    else { setRow.append(btn("pl-new", "+ SAVE SET", () => { naming = true; editing = false; paintSets(); })); if (L.length) { const e = btn("pl-edit", editing ? "DONE" : "EDIT", () => { editing = !editing; paintSets(); }); setRow.append(e); } } }
-  // paintBody(): the groups (or the search results from both lists)
-  function paintBody() { body.textContent = ""; const kinds = [["plays", rows("plays")], ["inst", rows("inst")]], hasI = kinds[1][1].length > 0, tab = hasI && ui.tab === "inst" ? "inst" : "plays";
-    seg.hidden = !hasI; for (const b of seg.children) b.setAttribute("aria-pressed", String(b.dataset.pl === tab));
-    if (q) { let n = 0; for (const [kind, L] of kinds) { const hit = L.filter(r => (r.label + " " + r.group).toLowerCase().includes(q)); if (!hit.length) continue; n += hit.length; const c = el("div", "pl-chips"); for (const r of hit) c.append(chip(kind, r, r.group)); body.append(c); }
-      if (!n) body.append(el("p", "mx-hint", `Nothing called “${find.value.trim()}” on this station.`)); return; }
-    const L = kinds[tab === "inst" ? 1 : 0][1], np = radio.nowPlaying && radio.nowPlaying();
-    if (tab === "inst" && radio.instrumentsNow) { const now = radio.instrumentsNow(np) || []; if (now.length && np && np.station === sid()) { const g = el("div", "pl-now"); g.append(el("b", "", `In “${np.title}”`)); const c = el("div", "pl-chips");
-        for (const x of now) { const r = x.key && L.find(y => y.k === x.key); if (r) c.append(chip("inst", r, x.role)); else { const o = el("span", "pl-own", x.label); o.append(el("small", "", `${x.role}, this genre's own`)); c.append(o); } } g.append(c); body.append(g); } }
-    if (tab === "plays" && np && !np.talk && np.style && np.station === sid()) { const r = L.find(x => x.label.toLowerCase() === String(np.style).toLowerCase()); if (r) { const g = el("div", "pl-now"), c = el("div", "pl-chips"); g.append(el("b", "", "On air now")); c.append(chip("plays", r)); g.append(c); body.append(g); } }
-    const names = [...new Set(L.map(r => r.group))], few = L.length <= 24;   // a short list starts unfolded
-    for (const name of names) { const id = tab + ":" + sid() + ":" + name, open = id in ui.open ? !!ui.open[id] : few; const g = groupEl(tab, name, L.filter(r => r.group === name), open); count(g); body.append(g); } }
-  for (const [k, t] of [["plays", "GENRES & SHOWS"], ["inst", "INSTRUMENTS"]]) { const b = btn("", t, () => { ui.tab = k; save("mdfmPlaysUI", ui); paintBody(); }); b.dataset.pl = k; seg.append(b); }
-  function paint() { const o = only[sid()]; bar.textContent = ""; bar.hidden = !o; if (o) bar.append(el("span", "", o.label), btn("", "PUT THE REST BACK", putBack)); paintBody(); if (!naming) paintSets(); }
+  // sync(): the chips' lights, the counts and the note, without rebuilding anything (so a finger or the focus stays where it is)
+  const sync = () => { for (const v of views) { const by = new Map(rows(v.kind).map(r => [r.k, r])); for (const b of v.box.querySelectorAll(".pl-chip[data-k]")) { const r = by.get(b.dataset.k); if (r) b.setAttribute("aria-pressed", String(r.cb.checked)); } for (const g of v.box.querySelectorAll(".pl-group")) { g._L = g._L.map(r => by.get(r.k) || r); count(g); } v.head(); } };
+  // view(kind, box): one tab: the ONLY bar, ALL / NONE / HEAR IT NOW with a line saying what's picked, search, the groups, sets
+  const views = [];
+  const view = (kind, box) => { let q = ""; const bar = el("div", "pl-only"), top = el("div", "pl-top"), note = el("p", "pl-note"), find = el("input", "pl-find"), body = el("div", "pl-body"), setRow = el("div", "pl-sets"); bar.setAttribute("role", "status");
+    const all = v => { write(kind, Object.fromEntries(main(kind).map(r => [r.k, v]))); sync(); };
+    top.append(btn("pl-allb", "ALL", () => all(true)), btn("pl-allb", "NONE", () => all(false)), btn("pl-hear", "HEAR IT NOW", hear)); top.children[0].setAttribute("aria-label", kind === "inst" ? "All instruments" : "Everything on this station"); top.children[1].setAttribute("aria-label", kind === "inst" ? "No instruments" : "Nothing on this station");
+    find.type = "search"; find.placeholder = "Search"; find.setAttribute("aria-label", kind === "inst" ? "Search instruments" : "Search genres and shows"); find.autocomplete = "off"; find.spellcheck = false; find.setAttribute("enterkeyhint", "search");
+    find.addEventListener("input", () => { q = find.value.trim().toLowerCase(); paintBody(); }); find.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") find.blur(); });
+    box.addEventListener("pointerdown", () => { swallow = false; }, true); box.addEventListener("click", e => { if (swallow && e.detail > 0) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    box.classList.add("pl"); box.append(bar, top, note, find, body, setRow);
+    // head(): the line under ALL / NONE. With nothing picked the engine plays everything, so say so
+    const head = () => { const L = main(kind), n = L.filter(r => r.cb.checked).length, o = only[sid()]; bar.textContent = ""; bar.hidden = !o; if (o) bar.append(el("span", "", o.label), btn("", "PUT THE REST BACK", putBack));
+      top.hidden = find.hidden = !L.length; note.textContent = !L.length ? "This station picks its own." : n ? `${n} of ${L.length} on. Changes start with the next song.` : kind === "inst" ? "None picked, so each genre uses its own sounds. Tap the ones you want." : "None picked, so everything plays. Tap the ones you want."; };
+    // sets(): SAVE SET, the saved sets, and EDIT (tap a set to delete it). A set holds both tabs' picks.
+    const setsUI = () => { const s = sid(), L = Array.isArray(sets[s]) ? sets[s] : []; setRow.textContent = ""; setRow.append(el("b", "", "SETS"));
+      for (const x of L) { const b = btn("pl-set" + (editing ? " del" : ""), (editing ? "✕ " : "") + x.name, () => { if (editing) { sets[s] = L.filter(y => y !== x); if (!sets[s].length) editing = false; save("mdfmSets", sets); paintSets(); return; }
+          delete only[s]; save("mdfmPlaysOnly", only); write("plays", x.types); write("inst", x.inst); hear(); paint(); }); b.setAttribute("aria-label", `${editing ? "Delete" : "Play"} the set ${x.name}`); setRow.append(b); }
+      if (naming === kind) { const f = el("form", "pl-name"), i = el("input", "pl-find"), ok = btn("", "SAVE"), shut = () => { naming = ""; paintSets(); }; i.maxLength = 40; i.placeholder = "Goth night"; i.setAttribute("aria-label", "Name for this set"); ok.type = "submit"; i.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") shut(); });
+        f.append(i, ok, btn("", "CANCEL", shut)); f.addEventListener("submit", e => { e.preventDefault(); const name = i.value.trim(); if (!name) { i.focus(); return; }
+          sets[s] = [...L.filter(y => y.name.toLowerCase() !== name.toLowerCase()), { name, types: read("plays"), inst: read("inst") }].slice(-16); save("mdfmSets", sets); shut(); }); setRow.append(f); i.focus({ preventScroll: true }); }
+      else { setRow.append(btn("pl-new", "+ SAVE SET", () => { naming = kind; editing = false; paintSets(); })); if (L.length) setRow.append(btn("pl-edit", editing ? "DONE" : "EDIT", () => { editing = !editing; paintSets(); })); } };
+    // paintBody(): the song's own (on air now / in this song), then the groups; or the search results
+    function paintBody() { body.textContent = ""; const L = rows(kind);
+      if (q) { const hit = L.filter(r => (r.label + " " + r.group).toLowerCase().includes(q)), c = el("div", "pl-chips"); for (const r of hit) c.append(chip(kind, r, r.group)); body.append(hit.length ? c : el("p", "mx-hint", `Nothing called “${find.value.trim()}” here.`)); return; }
+      const np = radio.nowPlaying && radio.nowPlaying(), here = np && np.station === sid();
+      if (kind === "inst" && here && L.length && radio.instrumentsNow) { const now = radio.instrumentsNow(np) || []; if (now.length) { const g = el("div", "pl-now"); g.append(el("b", "", `In “${np.title}”`)); const c = el("div", "pl-chips");
+          for (const x of now) { const r = x.key && L.find(y => y.k === x.key); if (r) c.append(chip("inst", r, x.role)); else { const o = el("span", "pl-own", x.label); o.append(el("small", "", `${x.role}, this genre's own`)); c.append(o); } } g.append(c); body.append(g); } }
+      if (kind === "plays" && here && !np.talk && np.style) { const r = L.find(x => x.label.toLowerCase() === String(np.style).toLowerCase()); if (r) { const g = el("div", "pl-now"), c = el("div", "pl-chips"); g.append(el("b", "", "On air now")); c.append(chip("plays", r)); g.append(c); body.append(g); } }
+      const few = L.length <= 24;   // a short list starts unfolded
+      for (const name of new Set(L.map(r => r.group))) { const id = kind + ":" + sid() + ":" + name, open = id in ui.open ? !!ui.open[id] : few, g = groupEl(kind, name, L.filter(r => r.group === name), open); count(g); body.append(g); } }
+    const v = { kind, box, head, setsUI, paintBody, busy: () => !!q, clear() { q = find.value = ""; } }; views.push(v); return v; };
+  const paintSets = () => { for (const v of views) v.setsUI(); };
+  function paint() { for (const v of views) { v.head(); v.paintBody(); if (!naming) v.setsUI(); } }
+  view("plays", boxes.plays); if (boxes.inst) view("inst", boxes.inst);
   // the lists can change elsewhere (Settings, a MIX file): follow them. The song's own card follows the song.
   for (const src of [...Object.values(lists), inst]) if (src && src.box) src.box.addEventListener("change", sync);
-  if (radio.on) { radio.on("station", () => { q = find.value = ""; naming = editing = false; paint(); }); radio.on("nowplaying", () => { if (!q && box.offsetParent) paintBody(); }); }
+  if (radio.on) { radio.on("station", () => { for (const v of views) v.clear(); naming = ""; editing = false; paint(); }); radio.on("nowplaying", () => { for (const v of views) if (!v.busy() && v.box.offsetParent) v.paintBody(); }); }
   paint();
-  // reset(): everything on for this station; the bar can undo it
-  return { paint, reset() { remember("Everything is on"); const all = kind => Object.fromEntries(rows(kind).map(r => [r.k, true])); write("plays", all("plays")); write("inst", all("inst")); paint(); } };
+  // reset(kind): everything in that tab on for this station; the bar can undo it
+  return { paint, reset(kind) { remember("Everything is on"); write(kind, Object.fromEntries(rows(kind).map(r => [r.k, true]))); paint(); } };
 }
 
 /* MIX (1.25, was TUNE): the mixing drawer, MDFM.mountMix (MDFM.mountTune is the same function, for older pages).
@@ -22584,6 +22601,15 @@ function mountMix(radio, opts = {}) {
   const flushSaves = () => { if (!held.size) return; const L = [...held]; held.clear(); for (const [st, v] of L) { try { st.set(v); } catch (e) {} } };
   // gesture(), the EQ graph and the pad call these on press and release; when the last drag ends, updates and saves go out
   const dragOn = () => { dragN++; };
+  // steady (1.42): nothing on a phone may slide out from under the finger. From a press until half a second after it's let go,
+  // whatever was pressed is kept where it was on the screen: if something above it grows or the page is nudged, the page is
+  // scrolled by the same amount. A swipe (the browser takes the touch over), a text field or a closed drawer ends it.
+  { let st = null; const stop = () => { if (st) { clearInterval(st.t); st = null; } };
+    const hold = () => { if (!st) return; const a = doc.activeElement; if (!st.el.isConnected || !st.el.offsetParent || (a && a.tagName === "INPUT" && a.type !== "range") || (st.end && performance.now() > st.end)) { stop(); return; }
+      const d = st.el.getBoundingClientRect().top - st.y; if (Math.abs(d) > 1) win.scrollBy({ top: d, behavior: "instant" }); };
+    panel.addEventListener("pointerdown", e => { stop(); if (e.pointerType === "mouse" || panel.dataset.layout !== "tabs") return; const el = e.target.closest(".mx-k,.mx-ft,.mx-num,.mx-padbox,.mx-eqg,.mx-xy,button"); if (!el || el.matches("[data-t=more],[data-tab],.mx-close")) return;
+      st = { el, y: el.getBoundingClientRect().top, end: 0, t: setInterval(hold, 50) }; }, true);
+    win.addEventListener("pointerup", () => { if (st) st.end = performance.now() + 500; }, true); win.addEventListener("pointercancel", stop, true); }
   const dragOff = () => { if (!dragN) return; dragN--; if (!dragN) { runJobs(); flushSaves(); } };
   // lazy(st): wraps a store so set() during a drag is held (newest wins) and written on release; anything else passes
   // through unchanged, so `lazy(opts.x) || ls(key)` falls back to localStorage when no store was given
@@ -22608,8 +22634,8 @@ function mountMix(radio, opts = {}) {
   //   lite, void, perf are added further down (LITE "auto" | "on" | "off", VOID and PERF on or off).
   //   xyfx        1.37: the effect on PERFORM's XY pad's up-down axis ("echo" "reverb" "gate" "crush" "flange")
   // acc is merged on its own so a saved acc that lacks a section keeps that section's default.
-  const ui = { v: 1, open: false, section: plays ? "plays" : "sound", acc: { plays: true, sound: true, style: true, groove: false, fx: false, perform: false }, styleView: "pad", eqBand: "p1", grooveCard: "tempo",
-    ...ui0, acc: { plays: true, sound: true, style: true, groove: false, fx: false, perform: false, ...(obj(ui0.acc) || {}) } };
+  const ui = { v: 1, open: false, section: plays ? "plays" : "sound", acc: { plays: true, inst: false, sound: true, style: true, groove: false, fx: false, perform: false }, styleView: "pad", eqBand: "p1", grooveCard: "tempo",
+    ...ui0, acc: { plays: true, inst: false, sound: true, style: true, groove: false, fx: false, perform: false, ...(obj(ui0.acc) || {}) } };
   // saveUI(): write ui to its store
   const saveUI = () => us.set(ui);
 
@@ -22799,11 +22825,11 @@ function mountMix(radio, opts = {}) {
 
   // ---------- markup ----------
   // SEC: the sections this engine supports (one it lacks isn't built). NAMES: their names on the tabs and RESET labels.
-  const SEC = { plays: !!plays && has("stationTypeList"), sound: has("setSound"), style: has("setStyleMix") && has("styleMixKeys"), groove: has("setGroove") && has("grooveKeys"), fx: has("setFx") && has("fxKeys"), perform: has("perfPad") && has("perfInfo") };   // 1.37: PERFORM
-  const NAMES = { plays: "Plays", sound: "Sound", style: "Style", groove: "Groove & Key", fx: "FX", perform: "Perform" };
+  const SEC = { plays: !!plays && has("stationTypeList"), inst: !!plays && !!plays.inst && has("instrumentList"), sound: has("setSound"), style: has("setStyleMix") && has("styleMixKeys"), groove: has("setGroove") && has("grooveKeys"), fx: has("setFx") && has("fxKeys"), perform: has("perfPad") && has("perfInfo") };   // 1.37: PERFORM
+  const NAMES = { plays: "Genres", inst: "Instruments", sound: "Sound", style: "Style", groove: "Groove", fx: "FX", perform: "Perform" };
   // secHTML(k, h, badge, hint, body, extra): one section: a header (its h3 is the accordion button; a scope badge such as
   // ALL STATIONS or THIS STATION; extra controls; RESET; a hint) and the body. The ids tie tabs, headers and bodies for ARIA.
-  const secHTML = (k, h, badge, hint, body, extra = "") => `<section class="mx-sec" data-sec="${k}" id="${mkid("sec-" + k)}" aria-labelledby="${mkid("h-" + k)}"><header class="mx-sh"><h3><button type="button" class="mx-acc" id="${mkid("h-" + k)}" aria-controls="${mkid("body-" + k)}">${h}<i class="mx-dot" aria-hidden="true"></i></button></h3><span class="mx-badge" data-badge="${k}">${badge}</span>${extra}${rdBtn(`data-reset="${k}"`, "RESET", `Reset ${NAMES[k]}`, k === "style" || k === "groove" ? `Back to the song as written on this station` : k === "plays" ? `Everything on for this station (you can undo it)` : k === "perform" ? `Let go of every trick (ROLL, XY). Your scenes stay` : `Back to how MDFM sounds as it is, on every station`)}<p class="mx-hint">${hint}</p></header><div class="mx-body" id="${mkid("body-" + k)}">${body}</div></section>`;
+  const secHTML = (k, h, badge, hint, body, extra = "") => `<section class="mx-sec" data-sec="${k}" id="${mkid("sec-" + k)}" aria-labelledby="${mkid("h-" + k)}"><header class="mx-sh"><h3><button type="button" class="mx-acc" id="${mkid("h-" + k)}" aria-controls="${mkid("body-" + k)}">${h}<i class="mx-dot" aria-hidden="true"></i></button></h3><span class="mx-badge" data-badge="${k}">${badge}</span>${extra}${rdBtn(`data-reset="${k}"`, "RESET", `Reset ${NAMES[k]}`, k === "style" || k === "groove" ? `Back to the song as written on this station` : k === "plays" || k === "inst" ? `Everything on for this station (you can undo it)` : k === "perform" ? `Let go of every trick (ROLL, XY). Your scenes stay` : `Back to how MDFM sounds as it is, on every station`)}<p class="mx-hint">${hint}</p></header><div class="mx-body" id="${mkid("body-" + k)}">${body}</div></section>`;
   // BYP: the engine call behind ORIGINAL (setMixBypass from 1.25 E3, setBypass before), or null: no ORIGINAL button
   const BYP = has("setMixBypass") ? "setMixBypass" : has("setBypass") ? "setBypass" : null;
   // 1.34: MIX FILE, a row under the head: a name, EXPORT, IMPORT (a hidden file picker) and the CROSSMIX length; FILES: the
@@ -22827,7 +22853,8 @@ function mountMix(radio, opts = {}) {
     (has("perfStats") ? `<button type="button" class="btn mx-perfbtn" data-t="perf" aria-pressed="false" title="A small readout of how the page and the music are keeping up: frame rate, the longest freeze, and whether notes arrive on time. Try it with LITE and VOID on and off">PERF</button>` : "") +
     `<div class="rd-btn mx-resetall"><button type="button" data-t="reset" aria-label="Reset everything in MIX for this station" title="Everything back: sound and EQ, this station's style and groove, and the effects"></button><small>RESET ALL</small></div><button type="button" class="btn mx-morebtn" data-t="more" aria-expanded="false" title="LITE, VOID, PERF, RESET ALL and MIX files">MORE ▾</button></div><p class="mx-car" hidden><span>CAR is playing ready-made songs, so changes come in with a later song.</span><button type="button" class="btn">GO LIVE</button></p>${FILES ? filesHTML() : ""}<p class="mx-bypnote" role="status" hidden>ORIGINAL: you're hearing the station as it is. Your mix comes back when you let go.</p>`;
   // WHAT PLAYS (1.41): filled by mountPlays once the drawer is in the page
-  if (SEC.plays) html += secHTML("plays", "WHAT PLAYS", "THIS STATION", "Tap to switch something on or off. Hold it to hear only that.", "");
+  if (SEC.plays) html += secHTML("plays", "GENRES", "THIS STATION", "Tap to switch something on or off. Hold it to hear only that.", "");
+  if (SEC.inst) html += secHTML("inst", "INSTRUMENTS", "THIS STATION", "Tap to switch one on or off. Hold it to hear only that one for its part.", "");   // 1.42: a tab of their own
   // SOUND
   // DEF: the engine's SOUND defaults (its keys decide which knobs exist); presets: [{id, name, sound}]; rooms: [{id, name}]
   const DEF = radio.soundDefaults(), presets = has("soundPresets") ? radio.soundPresets() : [], rooms = has("rooms") ? radio.rooms() : [];
@@ -23789,7 +23816,10 @@ function mountMix(radio, opts = {}) {
     S.perform = { paint() { paintScn(); }, reset() { releaseAll(); xyOff(); if (rollB) rollOff(rollB); radio.perfRoll(0); }, moved: () => false };
   }
   // WHAT PLAYS (1.41): never counts as "moved" (the dot and the MIX light are for the sound)
-  if (SEC.plays) { const pb = $p('[data-sec="plays"] .mx-body'), P = mountPlays(radio, pb, plays); if (P) S.plays = { paint: P.paint, reset: P.reset, moved: () => false }; }
+  if (SEC.plays) { const P = mountPlays(radio, { plays: $p('[data-sec="plays"] .mx-body'), inst: SEC.inst ? $p('[data-sec="inst"] .mx-body') : null }, plays);
+    // the first tab is named for what the station has: genres, shows, or both
+    const word = () => { const w = { ptrn: "Genres", cluk: "Genres" }[sid()] || "Shows", t = $p('[data-tab="plays"]'), h = $p('[data-sec="plays"] .mx-acc'); if (t) t.firstChild.data = w; if (h) h.firstChild.data = w.toUpperCase(); };
+    S.plays = { paint() { word(); P.paint(); }, reset: () => P.reset("plays"), moved: () => false }; if (SEC.inst) S.inst = { paint() {}, reset: () => P.reset("inst"), moved: () => false }; word(); radio.on && radio.on("station", word); }
   // MORE (1.41): on a phone LITE, VOID, PERF, RESET ALL and MIX FILE fold away behind one button
   { const b = $p('[data-t="more"]'); b.addEventListener("click", () => { const v = !panel.hasAttribute("data-more"); panel.toggleAttribute("data-more", v); b.setAttribute("aria-expanded", String(v)); resized(); }); }
   // CAR (1.41): while CAR plays ready-made songs nothing in MIX can be heard until the next one: say so, and offer live
@@ -23815,7 +23845,7 @@ function mountMix(radio, opts = {}) {
   { const b = $p('[data-t="reset"]'), cap = b.parentNode.querySelector("small"); let armT = 0;
     b.addEventListener("click", () => { if (!b.classList.contains("armed")) { b.classList.add("armed"); cap.textContent = "TAP AGAIN"; b.setAttribute("aria-label", "Tap again to reset everything in MIX");
         clearTimeout(armT); armT = setTimeout(() => { b.classList.remove("armed"); cap.textContent = "RESET ALL"; b.setAttribute("aria-label", "Reset everything in MIX for this station"); }, 3000); return; }
-      clearTimeout(armT); b.classList.remove("armed"); cap.textContent = "RESET ALL"; for (const k of Object.keys(S)) if (k !== "plays") S[k].reset(); led(); }); }   // 1.41: never what plays
+      clearTimeout(armT); b.classList.remove("armed"); cap.textContent = "RESET ALL"; for (const k of Object.keys(S)) if (k !== "plays" && k !== "inst") S[k].reset(); led(); }); }   // 1.41: never what plays
 
   // ---------- ORIGINAL: hold to hear the station unmixed (setMixBypass); a quick tap on touch latches it until the next tap ----------
   const ob = $p('[data-t="orig"]'), bypNote = $p(".mx-bypnote");
@@ -23906,7 +23936,8 @@ function mountMix(radio, opts = {}) {
   // Sets data-active (the shown section) and data-open (expanded) on each section. Returns true if the layout changed.
   function applyLayout(w) {
     const nl = layoutOf(w == null ? (panel.clientWidth || (panel.parentElement ? panel.parentElement.clientWidth : 1000)) : w); const changed = nl !== L; L = nl; panel.dataset.layout = L;
-    const tl2 = $p(".mx-tabs"); if (L === "tabs") tl2.setAttribute("role", "tablist"); else tl2.removeAttribute("role");
+    const tl2 = $p(".mx-tabs"), hd = $p(".mx-head"); if (L === "tabs") { if (tl2.parentNode === hd) hd.after(tl2); } else if (tl2.parentNode !== hd) hd.insertBefore(tl2, hd.children[1] || null);   // 1.42: see the CSS
+    if (L === "tabs") tl2.setAttribute("role", "tablist"); else tl2.removeAttribute("role");
     for (const t of tabs) { const k = t.dataset.tab, sec = $p(`.mx-sec[data-sec="${k}"]`);
       if (L === "tabs") { t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(k === ui.section)); t.tabIndex = k === ui.section ? 0 : -1; t.classList.toggle("on", k === ui.section); sec.setAttribute("role", "tabpanel"); sec.setAttribute("aria-labelledby", t.id); }
       else { t.removeAttribute("role"); t.removeAttribute("aria-selected"); t.tabIndex = 0; t.classList.toggle("on", L === "acc" && !!ui.acc[k]); sec.removeAttribute("role"); sec.setAttribute("aria-labelledby", mkid("h-" + k)); }
@@ -23921,6 +23952,8 @@ function mountMix(radio, opts = {}) {
   const showSec = (k, focus) => { const sec = $p(`.mx-sec[data-sec="${k}"]`); if (!sec) return;
     if (L === "tabs") { ui.section = k; } else if (L === "acc") { ui.acc[k] = true; ui.section = k; } else ui.section = k;
     saveUI(); applyLayout(); resized(); eqWake();
+    // 1.42: from further down a section, a new tab starts at its top, just under the pinned tabs
+    if (L === "tabs" && !panel.hidden) { const bar = $p(".mx-tabs").getBoundingClientRect(), d = sec.getBoundingClientRect().top - bar.bottom; if (d < 0) win.scrollBy({ top: d - 6, behavior: "instant" }); }
     if (L !== "tabs") setTimeout(() => sec.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" }), 30);
     if (focus) { const t = $p(`[data-tab="${k}"]`); t && t.focus({ preventScroll: true }); } };
   // tab clicks; in tabs layout Left/Right move between tabs with wrap-around (ARIA tabs pattern)
@@ -24119,12 +24152,12 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mx-car{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.35);font-size:.85rem}.mx-car[hidden]{display:none}.mx-car span{flex:1}.mixdrawer .mx-car .btn{min-height:44px;flex:none}
 /* 1.41 WHAT PLAYS */
 .pl{display:grid;gap:10px;min-width:0}.pl [hidden]{display:none!important}
-.pl-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mixdrawer .pl-seg .btn{min-height:44px;font-size:.74rem;letter-spacing:.06em}.mixdrawer .pl-seg .btn[aria-pressed=true]{box-shadow:inset 0 0 0 2px #7fe22a;color:#7fe22a}
+.pl-top{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:6px}.mixdrawer .pl-top .btn{min-height:48px;font-size:.78rem;letter-spacing:.06em}.pl-note{margin:0;font-size:.82rem;opacity:.85}
 .pl-find{width:100%;box-sizing:border-box;min-height:44px;font:16px/1.2 inherit;font-size:16px;padding:0 12px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.45);color:#e6e6ee}
 .pl-only{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 2px #ffd23f;color:#ffd23f;font-weight:700}.pl-only span{flex:1;min-width:0}.mixdrawer .pl-only .btn{min-height:44px;font-size:.72rem}
 .pl-body{display:grid;gap:6px;min-width:0}.pl-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;min-width:0}
 .mixdrawer .pl-chip{min-height:44px;min-width:0;padding:6px 10px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;white-space:normal;font-size:.8rem;line-height:1.15;overflow-wrap:anywhere;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.mixdrawer .pl-chip[aria-pressed=true]{box-shadow:inset 3px 0 0 #7fe22a,inset 0 0 0 1px rgba(127,226,42,.55)}.mixdrawer .pl-chip[aria-pressed=false]{opacity:.62}.mixdrawer .pl-chip[aria-pressed=false]>span{text-decoration:line-through}
+.mixdrawer .pl-chip[aria-pressed=true]{box-shadow:inset 0 0 0 2px #7fe22a;color:#7fe22a}.mixdrawer .pl-chip[aria-pressed=false]{opacity:.72}
 .pl-chip small,.pl-own small{display:block;font-size:.68rem;opacity:.75;font-weight:400}.pl-own{padding:6px 10px;font-size:.8rem;opacity:.75;align-self:center}
 .pl-ghd{display:flex;gap:6px;align-items:stretch}.mixdrawer .pl-fold{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;text-align:left}.pl-fold b{flex:1;min-width:0}.pl-fold::before{content:"▸"}.pl-fold[aria-expanded=true]::before{content:"▾"}
 .pl-count{font-size:.74rem;opacity:.8;white-space:nowrap}.pl-group.off .pl-fold{opacity:.6}.mixdrawer .pl-all{min-height:44px;min-width:52px;padding:0 8px;font-size:.68rem}.pl-group>.pl-chips{padding:6px 0 8px}
@@ -24287,7 +24320,7 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mixdrawer:is([data-layout=board],[data-layout=acc]) .mx-fxgrid>[data-card=move]{grid-column:span 2}
 .mixdrawer[data-layout=board] .mx-in{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
 .mixdrawer[data-layout=board] .mx-in>:not(.mx-sec){grid-column:1/-1}
-.mixdrawer[data-layout=board] .mx-sec[data-sec=plays],.mixdrawer[data-layout=board] .mx-sec[data-sec=sound],.mixdrawer[data-layout=board] .mx-sec[data-sec=fx],.mixdrawer[data-layout=board] .mx-sec[data-sec=perform]{grid-column:1/-1}
+.mixdrawer[data-layout=board] .mx-sec:is([data-sec=plays],[data-sec=inst]),.mixdrawer[data-layout=board] .mx-sec[data-sec=sound],.mixdrawer[data-layout=board] .mx-sec[data-sec=fx],.mixdrawer[data-layout=board] .mx-sec[data-sec=perform]{grid-column:1/-1}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=style]{grid-column:1/6}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=groove]{grid-column:6/-1}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=style]:not(:has(~ .mx-sec[data-sec=groove])){grid-column:1/-1}
@@ -24296,8 +24329,13 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mixdrawer[data-layout=board] .mx-soundgrid>.mx-eq{grid-column:1;grid-row:span 2}
 .mixdrawer[data-layout=board] .mx-close{justify-self:center}
 .mixdrawer[data-layout=acc] .mx-sec:not([data-open])>.mx-body,.mixdrawer[data-layout=acc] .mx-sec:not([data-open]) .mx-sh>.mx-hint{display:none}
-.mixdrawer[data-layout=tabs] .mx-tabs{position:sticky;top:0;z-index:4;flex-basis:100%;flex-wrap:nowrap;padding:4px 0;background:inherit}
-.mixdrawer[data-layout=tabs] .mx-tabs>.btn{flex:1 1 auto;padding:0 5px;min-width:0;font-size:.72rem;letter-spacing:.02em}
+/* 1.42: the tabs stay at the top of a phone's screen while you scroll (applyLayout moves them out of the head, whose height
+   would stop them), four to a row, in the phone's own narrower font so every name fits; the "moved" dot sits in the corner */
+.mixdrawer[data-layout=tabs] .mx-tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:6px 0;margin:-2px 0;background:var(--v-bg,#24252b);box-shadow:0 8px 8px -6px rgba(0,0,0,.6)}
+html[data-phone] .mixdrawer[data-layout=tabs] .mx-tabs{background:#1b1c21}
+.mixdrawer[data-layout=tabs] .mx-tabs::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:env(safe-area-inset-top,0px);background:inherit}
+.mixdrawer[data-layout=tabs] .mx-tabs>.btn{position:relative;padding:0 2px;min-width:0;min-height:42px;font:600 12px/1.1 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.mixdrawer[data-layout=tabs] .mx-tabs .mx-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;margin:0}
 .mixdrawer[data-layout=tabs] .mx-sec:not([data-active]){display:none}
 .mixdrawer[data-layout=tabs] .mx-sec{padding:10px 8px}
 .mixdrawer[data-layout=tabs] .mx-card{padding:8px}

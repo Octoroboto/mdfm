@@ -95,12 +95,13 @@ final class RadioPlayer {
     // MARK: playing
 
     /// Starts the audio session and engine. False if the phone won't allow it now (a call, say).
-    private func wake() -> Bool {
+    private func wake(meters: Bool = true) -> Bool {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
-            if !engine.isRunning { engine.prepare(); try engine.start(); meter.attach(to: engine.mainMixerNode) }
+            if !engine.isRunning { engine.prepare(); try engine.start() }
+            if meters { meter.attach(to: engine.mainMixerNode) }
             return true
         } catch { return false }
     }
@@ -238,21 +239,37 @@ final class RadioPlayer {
 
     private var live: (title: String, artist: String, station: String)?
 
-    /// on: the page's live station is playing. Our engine runs silently beside it, so iOS treats the app as playing audio
-    /// and lets it carry on with the screen locked. CAR's own songs have their own entry (nowPlaying).
+    /// The page's live station started, stopped or changed song. On screen that's only noted and shown on the lock screen: the
+    /// page plays by itself, with nothing of ours running beside it.
     func setLive(_ on: Bool, title: String, artist: String, station: String) {
         guard current == nil else { live = nil; return }
         if on {
-            live = (title, artist, station); _ = wake()
-            var info: [String: Any] = [MPMediaItemPropertyTitle: title.isEmpty ? station : title, MPMediaItemPropertyArtist: artist.isEmpty ? station : "\(artist) · \(station)",
-                                       MPNowPlayingInfoPropertyIsLiveStream: true, MPNowPlayingInfoPropertyPlaybackRate: 1.0]
-            if let art = UIImage(named: "Cover") { info[MPMediaItemPropertyArtwork] = Self.artwork(art) }
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            live = (title, artist, station)
+            if away { hold() }
+            showLive()
         } else if live != nil {
-            live = nil                                            // the session stays, so a lock-screen Play can start it again
+            live = nil                                            // the lock screen keeps the song, so Play can start it again
             MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
-            if waiting.isEmpty { meter.detach(); engine.stop() }
         }
+    }
+
+    private var away = false                                      // the app is in the background
+
+    /// Going to the background with the live station on: our engine runs, silent, so iOS counts the app as playing audio and
+    /// leaves the page running with the screen locked. Back on screen it stops again.
+    func keepAwake(_ v: Bool) {
+        away = v
+        if v { if live != nil { hold(); showLive() } } else if current == nil, waiting.isEmpty { meter.detach(); engine.stop() }
+    }
+
+    private func hold() { _ = wake(meters: false) }
+
+    private func showLive() {
+        guard let l = live else { return }
+        var info: [String: Any] = [MPMediaItemPropertyTitle: l.title.isEmpty ? l.station : l.title, MPMediaItemPropertyArtist: l.artist.isEmpty ? l.station : "\(l.artist) · \(l.station)",
+                                   MPNowPlayingInfoPropertyIsLiveStream: true, MPNowPlayingInfoPropertyPlaybackRate: 1.0]
+        if let art = UIImage(named: "Cover") { info[MPMediaItemPropertyArtwork] = Self.artwork(art) }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     private func pause() {

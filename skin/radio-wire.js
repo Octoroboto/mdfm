@@ -82,14 +82,16 @@
   const stLS="mdfmStation", showStation=st=>{ if(!st) return; $("#stName").textContent=st.name; document.documentElement.dataset.station=st.id;   // showStation(st): puts the station name on the display and words the Next and Station ID buttons for it; data-station lets the CSS and skins react
     const w=st.id==="wybc"||st.id==="hearye", t=st.id==="ptlk", pt=st.id==="ptrn"; $("#skipBtn").textContent=t?"Next show":w?"Next piece":pt?"Next track":"Next song"; $("#spotBtn").textContent=pt?"Drop a tag":w||t?"Station ID":"Station break";
     $("#skipBtn").title=st.id==="cluk"?"Skip to the next song":t?"Skip to a new show":st.id==="hearye"?"On to the next piece":w?"A new piece":pt?"Mix into the next track on the next bar":"Skip to the next song"; $("#spotBtn").title=pt?"A station tag on the beat":""; };
-  if(radio.setStation){ try{ const k=localStorage.getItem(stLS); if(k) radio.setStation(k); }catch(e){}   // the last station picked on this device, if the engine still has it
+  const PH=document.documentElement.dataset.phone!=null;   // 1.42: the iPhone app's page (dist/phone.html): PTRN only
+  if(PH&&radio.setStation) radio.on("station",st=>{ if(st.id!=="ptrn") setTimeout(()=>radio.setStation("ptrn"),0); });   // a MIX file made on another station still loads its mix
+  if(radio.setStation){ try{ const k=PH?"ptrn":localStorage.getItem(stLS); if(k) radio.setStation(k); }catch(e){}   // the last station picked on this device, if the engine still has it
     showStation(radio.getStation());
     radio.on("station",st=>{ showStation(st); try{ localStorage.setItem(stLS,st.id); }catch(e){}
       if(!radio.isOn()) np.textContent=`Tuned to ${st.name}. Press the SOUND button to tune in.`; else if(st.id==="mdfm"&&window.AXMOD) window.AXMOD.sound("MDFM 99.9 HD"); });
     // step(d): the arrows; d is +1 (up the dial) or -1 (down)
     const step=d=>()=>{ d>0?radio.nextStation():radio.prevStation(); };
     $("#stPrev").addEventListener("click",step(-1)); $("#stNext").addEventListener("click",step(1));
-    if(!radio.stations().some(s=>s.id!=="mdfm"&&s.available)) $("#stBtns").hidden=true;   // hide the arrows when MDFM 99.9 is the only station this build can play
+    if(PH||!radio.stations().some(s=>s.id!=="mdfm"&&s.available)) $("#stBtns").hidden=true;   // hide the arrows when MDFM 99.9 is the only station this build can play
     // ===== Per-station "What plays" lists (this device) =====
     // Each list follows one pattern: radio.stationTypeList(id) gives [key, label, group?] rows, a checkbox per row (on unless saved
     // off), the whole set sent with radio.setStationTypes(id, {key: on}) at start and on every change, and saved to localStorage.
@@ -225,7 +227,7 @@
       const mk=(t,l,f)=>{ const b=document.createElement("button"); b.type="button"; b.className="btn"; b.textContent=t; b.setAttribute("aria-label",l); b.addEventListener("click",f); return b; };
       const nm=mk("","Back to the top",()=>top.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})), n1=document.createElement("b"), n2=document.createElement("small"); nm.className="dockname"; nm.append(n1,n2);
       const pw=mk("SOUND","Sound",()=>{ snd.click(); show(); }); pw.classList.add("dockpw");
-      d.append(mk("◀","Previous station",()=>$("#stPrev").click()),nm,mk("▶","Next station",()=>$("#stNext").click()),pw,mk("SKIP","Skip to the next one",()=>radio.skip())); document.body.append(d);
+      d.append(...(PH?[nm]:[mk("◀","Previous station",()=>$("#stPrev").click()),nm,mk("▶","Next station",()=>$("#stNext").click())]),pw,mk("SKIP","Skip to the next one",()=>radio.skip())); document.body.append(d);
       const show=()=>{ const st=radio.getStation&&radio.getStation(), s=radio.isOn()&&radio.nowPlaying&&radio.nowPlaying(); n1.textContent=st?st.name:"MDFM"; n2.textContent=s&&s.title?s.title:radio.isOn()?"On air":"Off"; pw.setAttribute("aria-pressed",String(radio.isOn())); };
       for(const e of ["nowplaying","station","state"]) radio.on(e,()=>setTimeout(show,0)); snd.addEventListener("change",()=>setTimeout(show,0)); show();
       new IntersectionObserver(es=>{ d.hidden=es[es.length-1].isIntersecting; document.documentElement.classList.toggle("docked",!d.hidden); show(); }).observe(top); } }
@@ -321,4 +323,15 @@
   if(liveOK&&!has(app.getStatus)) $("#stLive").textContent="Live weather and sports: finding where you are…";
   else if(app.phone) $("#stLive").textContent="CAR keeps the music going with the screen locked. Weather and sports here are the station's own made-up reports.";   // 1.41: the iPhone app
   else if(!liveOK) $("#stLive").textContent="Weather and sports are the station's own made-up reports here. Live ones need the app kit's mdfm-live module in this app.";
+  // ===== The phone's watch (1.42) =====
+  // The audio clock runs on what the speakers were given: if it falls behind the wall clock, the phone missed sound (a stutter).
+  // Two misses close together, or a phone that says it's hot (app.onHeat: 0 fine .. 3 critical), and the engine eases off
+  // (radio.setStress 1, then 2); after a minute and a half without trouble it goes back up a step.
+  if(PH&&radio.setStress){ radio.setVolume(.8);   // the phone's own buttons are the volume
+    let heat=0, last=null, misses=[], calm=Date.now(); const least=()=>heat>=3?2:heat>=2?1:0;
+    const set=(v,why)=>{ v=Math.max(least(),Math.min(2,v)); if(v===radio.getStress()) return; radio.setStress(v); if(why) cap.textContent=why; calm=Date.now(); };
+    if(app&&typeof app.onHeat==="function") app.onHeat(h=>{ heat=+h||0; set(Math.max(radio.getStress(),least()),heat>=2?"The phone is hot: lighter sounds until it cools.":""); });
+    setInterval(()=>{ const c=radio.audioContext, w=performance.now()/1000; if(!radio.isOn()||!c||c.state!=="running"||document.hidden||radio.isCar()){ last=null; return; }
+      if(last&&last.c===c&&w-last.w<2){ if((w-last.w)-(c.currentTime-last.t)>.07){ misses.push(w); calm=Date.now(); misses=misses.filter(x=>w-x<10); if(misses.length>=2){ misses=[]; set(radio.getStress()+1,"Easing off so the music doesn't stutter."); } } }
+      last={c,t:c.currentTime,w}; if(radio.getStress()>least()&&Date.now()-calm>90000) set(radio.getStress()-1,""); },1000); }
 })();

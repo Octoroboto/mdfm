@@ -3854,7 +3854,10 @@ const INSTR={};   // key -> false when switched off in Settings
 // poolEntry(cat, id): the POOL entry covering instrument id in category cat (kit, bass, keys, lead, pad)
 const poolEntry=(cat,id)=>POOL.find(p=>p[2]===cat&&p[4].includes(id));
 // poolOn(cat, id): false only when that instrument is switched off in Settings (unlisted ones are always on)
-const poolOn=(cat,id)=>{ const e=poolEntry(cat,id); return !e||INSTR[e[0]]!==false; };
+// 1.42: the REAL pack (since "1.39") is off for good (Rob): never picked, and not in the lists. Its voices stay in the code, so
+// old saved songs and MIX files still load.
+const poolGone=e=>e[3]==="1.39";
+const poolOn=(cat,id)=>{ const e=poolEntry(cat,id); return !e||(INSTR[e[0]]!==false&&!poolGone(e)); };
 // off in Settings: another the genre likes, else anything that's on in that category, else (everything off) the genre's own
 // poolFix(cat, id, cands, own): id if it's on; else a pick (R()) from cands that are on; else anything on in the
 // category; else own (the genre's own) or id
@@ -3943,12 +3946,12 @@ CHX.wurli=(s,t,i,n,c)=>{ if(c==="stab"){ if("x..x..x.x.....x."[i]==="x") M.wurli
    Each has a Settings › Instruments switch (since "1.30"), shows in "Playing now", and comes up in the genres that
    suit it. */
 const NLV={marimba:0.398,kalimba:0.305,celesta:1.000,plharp:0.525,koto:0.631,suitcase:0.224,felt:0.178,upiano:0.345};   // levels, measured solo against the piano, rhodes and vibes (p75 of 300 ms windows)
-const LEAN=()=>LITE&&!isOff(ctx);   // LITE (MIX open on a phone): the quietest partials are left out live; a Save keeps them all
+const LEAN=()=>(LITE||STRESS>0)&&!isOff(ctx);   // LITE (MIX open on a phone): the quietest partials are left out live; a Save keeps them all
 // partials(dst, t, f, P, end, att, rl): rings a set of sine partials on fundamental f Hz into dst from time t. P: list
 // of [frequency ratio, peak level, decay time constant (s)]. Each rises over att seconds and decays at its own rate,
 // until it has died away (4 time constants) or end, whichever comes first; cut short at end, it fades over rl seconds.
 // Partials over 16 kHz or too quiet are left out (in LEAN, also all but the first four kept).
-function partials(dst,t,f,P,end,att=.0015,rl=.15){ const ln=LEAN(); let k=0; for(const [r,a,dk] of P){ const fn=f*r; if(fn>16000||a<(ln?.012:.004)||(ln&&k>=4)) continue; k++;
+function partials(dst,t,f,P,end,att=.0015,rl=.15){ const ln=LEAN(); let k=0; for(const [r,a,dk] of P){ const fn=f*r; if(fn>16000||a<(ln?.012:.004)||(ln&&k>=(STRESS>1?3:4))) continue; k++;
     const o=osc("sine",fn),g=ctx.createGain(),e=Math.max(t+.05,Math.min(end,t+dk*4)),fr=end<t+dk*4?rl:.06;   // fr: a damped note fades over rl (a felt or a damper), not in a click
     g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(a,t+att); g.gain.setTargetAtTime(.0001,t+att,dk); g.gain.setValueAtTime(Math.max(.0001,a*Math.exp(-(e-t-att)/dk)),e); g.gain.exponentialRampToValueAtTime(.0001,e+fr);
     o.connect(g); g.connect(dst); o.start(t); o.stop(e+fr+.02); } }
@@ -5079,6 +5082,10 @@ const PERF={steps:0,late:0,tight:0,minLead:9};
 function pStep(t,late){ if(t<=late){ PERF.late++; return false; } const lead=t-ctx.currentTime; PERF.steps++; if(lead<.03) PERF.tight++; if(lead<PERF.minLead) PERF.minLead=lead; return true; }
 // MX_CULL: .1 (20 dB as an amplitude ratio) for mxCull; CULL_TEST: set by the bench
 const MX_CULL=.1; let CULL_TEST=false;
+/* STRESS (1.42): 0 normally. The phone can't keep up (it's hot, or the audio clock is falling behind): 1 = LITE's lighter
+   voices even with MIX closed; 2 = also drop the quieter copy of a style blend sooner, and thin the partials further.
+   Set by the page's watch (setStress); only live sound changes, a Save stays full. */
+let STRESS=0;
 const mxCull=()=>LITE&&(!isOff(ctx)||CULL_TEST);   // live only (a Save keeps both copies); CULL_TEST lets the bench measure it offline
 // AHEAD(): how far ahead to schedule (seconds): 1.6 in a hidden tab (its timers slow to once a second), .5 in LITE, else .25
 const AHEAD=()=>(typeof document!=="undefined"&&document.hidden)?1.6:(LITE?.5:.25);
@@ -5187,7 +5194,7 @@ function morphCall(id,role,vi,f,self,s,a){
       if(t!==info.t) t=Math.max(ctx.currentTime,t); }   // never into the past
     const sm=D0.inst&&D0.inst[role]===mxNm?1/((MX_TRIM[dir]&&MX_TRIM[dir][role])||1):MX_OLV[mxNm]||1;   // level-matched to the instrument it stands in for (an 808 is louder than a picked bass); the same instrument stays as loud
     if(mxCull()&&og>.001&&sg>.001){ const es=sg*sm, r=es/og, p=Math.sqrt(og*og+es*es);   // 1.27 LITE: at the edges of a blend, the copy 20 dB or more under the other is left out (the other takes its power)
-      if(r<MX_CULL){ og=p; sg=0; } else if(r>1/MX_CULL){ sg=p/sm; og=0; } }
+      const q=STRESS>1?.3:MX_CULL; if(r<q){ og=p; sg=0; } else if(r>1/q){ sg=p/sm; og=0; } }
     if(og>.001){ const b=[...a]; b[vi]=vel*og; b[0]=t; f.call(self,s,...b); }   // the song's own part, at og
     sg*=sm;
     if(sg>.001){ const fn=mxFn(dir,role); if(fn){ const I={...info,t,pos,w:R0.x,bar:s.mxG?s.mxG.bar:0};
@@ -6251,6 +6258,7 @@ return {
   isOn(){ return on; },
   // playFresh() (1.41): hear a change of genres or instruments now: on to a new song. CAR's ready-made songs are dropped, and the
   // live station plays until the first new one is made.
+  setStress(v){ STRESS=Math.max(0,Math.min(2,v|0)); return STRESS; }, getStress(){ return STRESS; },   // 1.42
   playFresh(){ if(!on) return false; if(CAR){ carApi=this; setCar(false); setCar(true); } else STN[station].skip(); return true; },
   skip(){ if(!carSkip()) STN[station].skip(); },   // 1.38: in CAR, SKIP moves the queued song up
   spotNow(kind){ STN[station].spot(kind); },
@@ -6401,8 +6409,8 @@ return {
   /* Instruments (1.23): the pool MDFM 99.9 and PTRN 101.1 pick from. instrumentList() gives [key, label, category
      (kit, bass, keys, lead, pad), since ("classic" = MDFM before 1.22, "1.22" = came with PTRN, "1.23" = new)];
      setInstruments({key: false}) switches one off (from the next song). Everything off in a category: the genre's own. */
-  instrumentList(){ return POOL.map(([k,l,c,s])=>[k,l,c,s,s==="1.30"?"highend":s==="1.39"?"real":null]); },   // 1.39: "real": the REAL pack box   // 1.30: a fifth item, the pack ("highend": Settings shows these in a High-end pack box)
-  getInstruments(){ return Object.fromEntries(POOL.map(([k])=>[k,INSTR[k]!==false])); },
+  instrumentList(){ return POOL.filter(e=>!poolGone(e)).map(([k,l,c,s])=>[k,l,c,s,s==="1.30"?"highend":s==="1.39"?"real":null]); },   // 1.39: "real": the REAL pack box   // 1.30: a fifth item, the pack ("highend": Settings shows these in a High-end pack box)
+  getInstruments(){ return Object.fromEntries(POOL.filter(e=>!poolGone(e)).map(([k])=>[k,INSTR[k]!==false])); },
   /* 1.28: what the song on air is playing: [{role, cat, id, key, label, on}] (key null = not in the pool, can't be switched off).
      Pass a nowplaying object to describe that song instead. Empty on talk, WYBC, HEARYE and PTLK. */
   instrumentsNow(np){ const n=np||nowPlaying, L=n&&Array.isArray(n.inst)?n.inst:[];

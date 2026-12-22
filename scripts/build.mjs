@@ -79,6 +79,12 @@ ${skinsTag}
 </body></html>
 `;
 out("radio.html", radio);
+// phone.html (1.42): the iPhone app's page: PTRN and the VOID skin only (Rob). The same page and engine with data-phone on
+// <html> (skin/radio-wire.js and radio.css do the rest), minus what a phone would load for nothing: the other skins (6.8 MB of
+// pictures), the recorded tags (the app speaks its own) and all but one web font. data-no-flies leaves the flies and spray out.
+const voidOnly = JSON.parse(RX("skins.json")); voidOnly.skins = voidOnly.skins.filter(s => s.id === "void"); voidOnly.default = "void";
+out("phone.html", radio.replace('<html lang="en">', '<html lang="en" data-phone data-no-flies>').replace(skinsTag, () => `<script id="meddev-skins" type="application/json">${JSON.stringify(voidOnly).replace(/</g, "\\u003c")}</script>`)
+  .replace(tagsTag, "").replace(/family=VT323&[^"]*display=swap/, "family=VT323&display=swap"));
 // dist/manifest.json: what the app kit's MDFM updater (kit/mdfm/updater.cjs) reads to fetch newer content live.
 // Each file is listed with its path in this repo and its sha256, so apps only keep a set that matches as a whole.
 // The manifest lists the source path of each part and its sha256; skin/types.js, radio.css, radio-wire.js and
