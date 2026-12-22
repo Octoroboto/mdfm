@@ -29,7 +29,7 @@ test("mixTags: a song on air gives call sign, key and BPM as heard; talk gives t
   const np = r.nowPlaying(), t = mixTags(r);
   assert.equal(t.call, "PTRN"); assert.equal(t.bpm, Math.round(np.bpm)); assert.ok(t.key && !/[♯♭]/.test(t.key), t.key);
   r.setGroove({ bpm: 133 }, "ptrn"); assert.equal(mixTags(r).bpm, 133, "GROOVE's tempo is what's heard");
-  assert.match(mixFileName("Test", mixTags(r)), /^Test - PTRN - [A-G][#b]? \w+ - 133 BPM\.mdfm\.json$/);
+  assert.match(mixFileName("Test", mixTags(r)), /^Test - PTRN - [A-G][#b]? [\w ]+ - 133 BPM\.mdfm\.json$/);
   r.setStation("ptlk"); await run(2);
   assert.deepEqual(mixTags(r), { call: "PTLK", key: null, bpm: null });
   r.stop(); mock.timers.reset();
