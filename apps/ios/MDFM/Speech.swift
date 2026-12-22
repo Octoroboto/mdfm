@@ -4,13 +4,14 @@
 import AVFoundation
 
 @MainActor
-final class Speech {
+final class Speech: NSObject, AVSpeechSynthesizerDelegate {
     typealias Done = (Data?) -> Void
     private struct Job { let key: String; let text: String; let voice: String; let rate: Double; let pitch: Double; let done: Done }
     private var jobs: [Job] = []                 // waiting lines, one spoken at a time
     private var synth: AVSpeechSynthesizer?      // the one at work (kept alive until it finishes)
     private var turn = 0                         // which line is being made; late callbacks from an older one are ignored
     private var cache: [(key: String, wav: Data)] = []   // the last 40 lines (station IDs repeat), newest last
+    private var spoken: (() -> Void)?            // finishes the line being made (the delegate's way in)
     private let limit = 24                       // more waiting lines than this are refused; the page then carries on without
 
     /// Renders text; done gets 16-bit mono WAV data, or nil if it couldn't. rate and pitch: 1 = normal.
@@ -31,10 +32,13 @@ final class Speech {
         let mine = turn
         let finish: @MainActor (Data?) -> Void = { [weak self] wav in
             guard let self, self.turn == mine, self.synth != nil else { return }
-            self.synth = nil
+            self.synth = nil; self.spoken = nil
             if let wav { self.cache.append((job.key, wav)); if self.cache.count > 40 { self.cache.removeFirst() } }
             job.done(wav); self.next()
         }
+        // Two signs that a line is done, whichever comes first: an empty piece of audio, or the synthesizer saying so.
+        spoken = { finish(sink.wav()) }
+        s.delegate = self
         let line = AVSpeechUtterance(string: job.text)
         line.voice = Self.pick(job.voice)
         // Apple's scale is uneven: 0.5 is normal and 1.0 is about four times as fast, so only half of a change is applied.
@@ -46,8 +50,16 @@ final class Speech {
         }
         Task { @MainActor in                                      // iOS can stall a line (a locked phone): give up, so the rest still get made
             try? await Task.sleep(nanoseconds: 12_000_000_000)
+            #if DEBUG
+            if RadioHost.selfTest, self.turn == mine, self.synth != nil { RadioHost.log.notice("SELFTEST voice stalled: \(sink.state, privacy: .public) voice \(line.voice?.identifier ?? "none", privacy: .public) of \(AVSpeechSynthesisVoice.speechVoices().count)") }
+            #endif
             finish(nil)
         }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let who = ObjectIdentifier(synthesizer)
+        Task { @MainActor in if let s = self.synth, ObjectIdentifier(s) == who { self.spoken?() } }
     }
 
     /// The best installed English voice with this name (premium, then enhanced, then the small built-in one), else a default.
@@ -63,11 +75,12 @@ final class Speech {
 private final class WavSink: @unchecked Sendable {
     private let lock = NSLock()
     private var samples = Data()
-    private var rate = 22050
+    private var rate = 22050, pieces = 0
+    var state: String { lock.lock(); defer { lock.unlock() }; return "\(pieces) pieces, \(samples.count) bytes" }   // for the self-test
 
     func add(_ b: AVAudioPCMBuffer) {
         lock.lock(); defer { lock.unlock() }
-        rate = Int(b.format.sampleRate)
+        rate = Int(b.format.sampleRate); pieces += 1
         let n = Int(b.frameLength), step = b.stride
         var out = [Int16](repeating: 0, count: n)
         if let f = b.floatChannelData { for i in 0..<n { out[i] = Int16(max(-1, min(1, f[0][i * step])) * 32767) } }
