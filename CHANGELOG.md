@@ -7,6 +7,9 @@ Bump `version` in package.json and add an entry here with every change that gets
   - The game's own tempos, scales, chord moves, bass figures and drum patterns, including 5/4. In hooks: great brass, a choir, booms and toms.
 - **Thirteen new instruments,** each with a Settings switch and a place on the instrument pad (Score & cinema), so they can play in any genre: swelling strings and synths, wordless choir, cold plucks, dotted arpeggios, driving low strings, lone synth lead, trailer lead, cold analogue bass, trailer pulse bass, sub drone, cold drum machine, trailer kit and war drums.
 - Kits can have voices of their own now (`xk`, `xs`, `xh`, `xt`), and pads beyond the first four live in `PADX`.
+- **Fixed: a list you were scrolling on a phone kept jumping back** (Rob's recording). The 1.42 safeguard that holds a control still under your finger took the scroll for the page slipping. It only makes up for layout changes now, and any scroll ends it. Dragging a point on the EQ graph no longer nudges the page either.
+- **Fixed: a swipe that started on the drum grid added a hit,** and a slow scroll could set off press-and-hold ("only this one") on a genre or instrument.
+- New test: `test/swipe.mjs` swipes across every control in every MIX tab.
 - **The phone keeps the lighter voicings all the time** (`setLean`), not only while MIX is open.
 
 ## 1.44.0 (2026-12-22, Rob)

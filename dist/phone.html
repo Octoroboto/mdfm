@@ -24070,7 +24070,8 @@ function mountPlays(radio, boxes, { lists = {}, inst = null } = {}, kit = {}) { 
   const chip = (kind, r, small) => { const b = btn("pl-chip"); b.dataset.k = r.k; b.dataset.kind = kind; b.append(el("span", "", r.label)); if (small) b.append(el("small", "", small)); b.setAttribute("aria-pressed", String(r.cb.checked));
     b.title = "Tap: on or off. Hold (or right-click): only this one";
     let t = 0, x = 0, y = 0; const stop = () => { clearTimeout(t); t = 0; };
-    b.addEventListener("pointerdown", e => { if (e.button > 0) return; x = e.clientX; y = e.clientY; stop(); t = setTimeout(() => { t = 0; swallow = true; solo(kind, r); }, 450); });
+    b.addEventListener("pointerdown", e => { if (e.button > 0) return; x = e.clientX; y = e.clientY; stop(); const sy = win.scrollY, top = b.getBoundingClientRect().top;
+      t = setTimeout(() => { t = 0; if (Math.abs(win.scrollY - sy) > 2 || Math.abs(b.getBoundingClientRect().top - top) > 2) return; swallow = true; solo(kind, r); }, 450); });   // 1.45: not while the list is being scrolled (an iPhone may not say that a swipe took the touch over)
     b.addEventListener("pointermove", e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); }); for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, stop);
     b.addEventListener("contextmenu", e => { e.preventDefault(); if (swallow) return; stop(); solo(kind, r); });
     b.addEventListener("click", () => { write(kind, { [r.k]: !r.cb.checked }); sync(); });
@@ -24274,13 +24275,19 @@ function mountMix(radio, opts = {}) {
   // refused as well. Buttons and fields inside keep their taps.
   panel.addEventListener("touchstart", e => { const t = e.target.closest && e.target; if (!t || !e.cancelable) return; if (t.closest(".mx-pfpad,[data-roll]") || (t.closest(".mx-k,.mx-ft,.mx-padbox,.mx-g2,.mx-eqg,.mx-xy") && !t.closest("button:not(.rd-knob):not(.mx-eqn):not(.mx-puck),input:not([type=range]),select,summary,.mx-bub"))) e.preventDefault(); }, { passive: false });
   // steady (1.42): nothing on a phone may slide out from under the finger. From a press until half a second after it's let go,
-  // whatever was pressed is kept where it was on the screen: if something above it grows or the page is nudged, the page is
-  // scrolled by the same amount. A swipe (the browser takes the touch over), a text field or a closed drawer ends it.
-  { let st = null; const stop = () => { if (st) { clearInterval(st.t); st = null; } };
-    const hold = () => { if (!st) return; const a = doc.activeElement; if (!st.el.isConnected || !st.el.offsetParent || (a && a.tagName === "INPUT" && a.type !== "range") || (st.end && performance.now() > st.end)) { stop(); return; }
-      const d = st.el.getBoundingClientRect().top - st.y; if (Math.abs(d) > 1) win.scrollBy({ top: d, behavior: "instant" }); };
-    panel.addEventListener("pointerdown", e => { stop(); if (e.pointerType === "mouse" || panel.dataset.layout !== "tabs") return; const el = e.target.closest(".mx-k,.mx-ft,.mx-num,.mx-padbox,.mx-g2,.mx-eqg,.mx-xy,button"); if (!el || el.matches("[data-t=more],[data-tab],.mx-close")) return;
-      st = { el, y: el.getBoundingClientRect().top, end: 0, t: setInterval(hold, 50) }; }, true);
+  // if something above what was pressed grows or shrinks, the page is scrolled by the same amount.
+  // 1.45: it only ever makes up for the LAYOUT changing, never for a scroll. It used to pull back any movement at all, and
+  // relied on pointercancel to tell it a swipe had begun; Rob's iPhone doesn't always send one, so a list he was
+  // scrolling jumped back every 0.15 s (his recording, 2026-12-23). Now any scroll that isn't its own, or a finger that has
+  // moved 6 px, ends it for that press. And it holds the whole graph or pad, never the point being dragged on it (that nudged the page).
+  { let st = null; const stop = () => { if (st) { clearInterval(st.t); st = null; } }, at = () => win.scrollY || 0;
+    const hold = () => { if (!st) return; const a = doc.activeElement; if (Math.abs(at() - st.sy) > 1 || !st.el.isConnected || !st.el.offsetParent || (a && a.tagName === "INPUT" && a.type !== "range") || (st.end && performance.now() > st.end)) { stop(); return; }
+      const d = st.el.getBoundingClientRect().top - st.y; if (Math.abs(d) > 1) { win.scrollBy({ top: d, behavior: "instant" }); st.sy = at(); st.y = st.el.getBoundingClientRect().top; } };
+    panel.addEventListener("pointerdown", e => { stop(); if (e.pointerType === "mouse" || panel.dataset.layout !== "tabs") return; const el = e.target.closest(".mx-k,.mx-ft,.mx-num,.mx-padbox,.mx-g2,.mx-eqg,.mx-xy") || e.target.closest("button"); if (!el || el.matches("[data-t=more],[data-tab],.mx-close")) return;
+      st = { el, y: el.getBoundingClientRect().top, sy: at(), x0: e.clientX, y0: e.clientY, btn: el.tagName === "BUTTON", end: 0, t: setInterval(hold, 50) }; }, true);
+    const moved = e => { const p = e.touches ? e.touches[0] : e; if (st && st.btn && p && Math.hypot(p.clientX - st.x0, p.clientY - st.y0) > 6) stop(); };
+    win.addEventListener("pointermove", moved, { capture: true, passive: true }); win.addEventListener("touchmove", moved, { capture: true, passive: true });
+    win.addEventListener("scroll", () => { if (st && Math.abs(at() - st.sy) > 1) stop(); }, { capture: true, passive: true });
     win.addEventListener("pointerup", () => { if (st) st.end = performance.now() + 500; }, true); win.addEventListener("pointercancel", stop, true); }
   const dragOff = () => { if (!dragN) return; dragN--; if (!dragN) { runJobs(); flushSaves(); } };
   // lazy(st): wraps a store so set() during a drag is held (newest wins) and written on release; anything else passes
@@ -25244,7 +25251,7 @@ function mountMix(radio, opts = {}) {
       // one grid edit: tap a step with the tool (the same value again clears it); drag paints the value the first step got
       // paintV: the value being painted during a drag (null when not dragging); last: the cell last painted;
       // focusAt: the grid index (lane * 16 + step) that holds the roving tabindex.
-      let paintV = null, last = null, focusAt = 0;
+      let paintV = null, last = null, focusAt = 0, pend = null;   // pend: a touch that hasn't decided yet (tap, paint or scroll)
       // cellAt: the step under a pointer. Needed because touch pointers stay captured by the first target, so e.target won't change.
       const cellAt = (x, y) => { const e = doc.elementFromPoint(x, y); return e && e.closest && e.closest(".mx-bt-c"); };
       // put(c, v): write value v into cell c's step (no-op if unchanged). hitV(c): the value a tap gives (same tool again = clear).
@@ -25255,10 +25262,16 @@ function mountMix(radio, opts = {}) {
       // with touch-action:pan-y in CSS, horizontal drags paint while vertical swipes still scroll. vib() = a 5 ms haptic tick;
       // dragOn()/dragOff() tell the drawer a drag is in progress.
       grid.addEventListener("pointerdown", e => { const c = e.target.closest(".mx-bt-c"); if (!c || (e.pointerType === "mouse" && e.button !== 0) || card.classList.contains("na")) return;
-        e.preventDefault(); paintV = hitV(c); last = c; focusAt = cells.indexOf(c); put(c, paintV); vib(); dragOn(); });
-      grid.addEventListener("pointermove", e => { if (paintV === null) return; const c = cellAt(e.clientX, e.clientY); if (!c || c === last) return; last = c; put(c, paintV); });
+        // 1.45: a finger may be starting to scroll, so its first step waits until it lifts in place or moves sideways (it used
+        // to put a hit under every swipe that began on the grid). A mouse or pen paints at once.
+        if (e.pointerType === "touch") { pend = { c, x: e.clientX, y: e.clientY, sy: win.scrollY }; return; }
+        e.preventDefault(); begin(c); });
+      const begin = c => { pend = null; paintV = hitV(c); last = c; focusAt = cells.indexOf(c); put(c, paintV); vib(); dragOn(); };
+      grid.addEventListener("pointermove", e => { if (pend) { const dx = Math.abs(e.clientX - pend.x), dy = Math.abs(e.clientY - pend.y); if (dy > 8 && dy >= dx || Math.abs(win.scrollY - pend.sy) > 2) pend = null; else if (dx > 8) begin(pend.c); }
+        if (paintV === null) return; const c = cellAt(e.clientX, e.clientY); if (!c || c === last) return; last = c; put(c, paintV); });
       const endPaint = () => { if (paintV === null) return; paintV = null; last = null; dragOff(); };
       // the window's pointerup too, in case the pointer is released outside the grid
+      grid.addEventListener("pointerup", () => { const q = pend; if (q && Math.abs(win.scrollY - q.sy) <= 2) begin(q.c); pend = null; }); grid.addEventListener("pointercancel", () => { pend = null; });
       for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) grid.addEventListener(ev, endPaint); win.addEventListener("pointerup", endPaint);
       // the keyboard: arrows move, Enter / Space applies the tool, Delete clears
       // focusCell(n): move the roving tabindex (only one cell is tabbable) to cell n and focus it.

@@ -5,8 +5,8 @@
   "files": {
     "mdfm.iife.js": {
       "path": "dist/mdfm.iife.js",
-      "bytes": 2537642,
-      "sha256": "bcb734ce1293772f15e81c528a948fb6aee0ca57a26a55506db9e919a5d38963"
+      "bytes": 2539796,
+      "sha256": "4032a19558bfa54714e3cc181469cf51c679095bcd5f211427466f2d1e8de9f2"
     },
     "types.js": {
       "path": "skin/types.js",
