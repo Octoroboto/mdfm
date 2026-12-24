@@ -327,7 +327,7 @@
   // The audio clock runs on what the speakers were given: if it falls behind the wall clock, the phone missed sound (a stutter).
   // Two misses close together, or a phone that says it's hot (app.onHeat: 0 fine .. 3 critical), and the engine eases off
   // (radio.setStress 1, then 2); after a minute and a half without trouble it goes back up a step.
-  if(PH&&radio.setStress){ radio.setAhead(.8); radio.setVolume(.8);   // the phone's own buttons are the volume
+  if(PH&&radio.setStress){ radio.setAhead(.8); radio.setLean(true); radio.setVolume(.8);   // the phone's own buttons are the volume
     let heat=0, last=null, misses=[], calm=Date.now(); const least=()=>heat>=3?2:heat>=2?1:0;
     const set=(v,why)=>{ v=Math.max(least(),Math.min(2,v)); if(v===radio.getStress()) return; radio.setStress(v); if(why) cap.textContent=why; calm=Date.now(); };
     if(app&&typeof app.onHeat==="function") app.onHeat(h=>{ heat=+h||0; set(Math.max(radio.getStress(),least()),heat>=2?"The phone is hot: lighter sounds until it cools.":""); });

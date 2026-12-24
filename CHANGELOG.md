@@ -2,6 +2,13 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.45.0 (2026-12-23, Rob)
+- **PTRN: ten "Score & dark synth" genres**, after the music of Rob's game Oppress-Oblige: Dark synth score, War score, Trailer synth, Battle score, Darksynth, Horror synth, Space synth, Cyberpunk, Berlin school and EBM.
+  - The game's own tempos, scales, chord moves, bass figures and drum patterns, including 5/4. In hooks: great brass, a choir, booms and toms.
+- **Thirteen new instruments,** each with a Settings switch and a place on the instrument pad (Score & cinema), so they can play in any genre: swelling strings and synths, wordless choir, cold plucks, dotted arpeggios, driving low strings, lone synth lead, trailer lead, cold analogue bass, trailer pulse bass, sub drone, cold drum machine, trailer kit and war drums.
+- Kits can have voices of their own now (`xk`, `xs`, `xh`, `xt`), and pads beyond the first four live in `PADX`.
+- **The phone keeps the lighter voicings all the time** (`setLean`), not only while MIX is open.
+
 ## 1.44.0 (2026-12-22, Rob)
 - **Less for the phone to do, so the sound shouldn't garble or stutter** (measured in Safari's engine, same songs): about 20% less work just playing, 46% less with one effect on, 34% less with five.
   - Moving a control no longer leaves work behind. Safari kept working out every filter a control had touched, sample by sample, for good.
