@@ -3930,9 +3930,9 @@ function arcBar(s,id,sec,A,AV,t,bar,sb,fill){ const bs=s.sp*16*meterRatio(s), n=
   if(A&&A.end&&a>.05&&sb===sec.bars-1&&!sec.held&&fill!=="drop"&&!s.handed) glitchBar(t,bs,s.sp*4,A.end); }
 // arcFam(s): the genre family (PTRN_FAMS id) whose colour the song's sections take
 const arcFam=s=>{ const g=PTRN_KEY[s.name], f=g&&PTRN_FAM_OF[g[0]]; return f?f[0]:"score"; };
-// arcStackOf(s, sc): the FX values of scene sc for this song, at this station's SECTION FX
+// (on a phone the colour is left out: LEAN) arcStackOf(s, sc): the FX values of scene sc for this song, at this station's SECTION FX
 function arcStackOf(s,sc){ const A=SCN[sc], a=arcOf(s.mxId).fx; if(!A||a<.01) return null; const o={}, add=(k,v)=>{ if(v>.004) o[k]=Math.min(1,(o[k]||0)+v*a); };
-  add("echo",(A.fx.echo||0)*.8); add("chorus",A.fx.chorus||0); if(A.fx.col){ const C=FAM_COL[arcFam(s)]||{}; for(const k in C) add(k,C[k]*A.fx.col); } return Object.keys(o).length?o:null; }
+  add("echo",(A.fx.echo||0)*.8); add("chorus",A.fx.chorus||0); if(A.fx.col&&!LEAN()){ const C=FAM_COL[arcFam(s)]||{}; for(const k in C) add(k,C[k]*A.fx.col); } return Object.keys(o).length?o:null; }
 // arcStack(s, sc, t): puts that stack on from t. Live: a timer (the effects belong to the station, and only the song that isn't on
 // its way out may set them); in a Save: written into the effects stage at t
 function arcStack(s,sc,t){ const st=sc?arcStackOf(s,sc):null; if(isOff(ctx)){ const F=FXW.get(ctx); if(F&&!BYP) fxLevels(F,false,t,st||{}); return; }
@@ -3951,7 +3951,7 @@ function arcJump(s,b,sc,bars){ const A=SCN[sc], old=s.sections, k=old.findIndex(
   for(let j=0;j<n;j++){ L.push(cp(old[j])); F.push(s.fills[j]); }
   const c=old[k]; if(c&&b>c.start){ const x=cp(c); x.full=c.full||c.bars; x.bars=b-c.start; L.push(x); F.push(s.fills[k]); }
   if(F.length&&A.k==="hook"&&A.gap) F[F.length-1]="drop";
-  L.push({kind:A.k,arc:sc,bars:bars||A.bars}); 
+  L.push({kind:A.k,arc:sc,bars:bars||A.bars,tap:1}); 
   const rest=sc==="fade"?[]:old.slice(n+1).filter(x=>!x.held); F.push(sc==="build"&&(!rest[0]||rest[0].kind==="hook")?"drop":"tom");
   if(sc==="build"&&!(rest[0]&&rest[0].kind==="hook")){ L.push({kind:"hook",arc:"chorus",bars:8}); F.push("snareroll"); }   // a build always leads to a chorus
   rest.forEach((x,j)=>{ L.push(cp(x)); F.push(s.fills[n+1+j]||"tom"); });
@@ -3960,7 +3960,8 @@ function arcJump(s,b,sc,bars){ const A=SCN[sc], old=s.sections, k=old.findIndex(
   if(sc==="fade") s.blendBars=1; }
 // arcHold(s, b): HOLD: keeps a repeat of the section on air waiting right behind it, and the song's end out of reach
 function arcHold(s,b){ let k=s.sections.findIndex(x=>b>=x.start&&b<x.start+x.bars); const c=s.sections[k]; if(!c||c.arc==="fade") return; const bl=s.blendBars||ptrnBlendBars(s), last=b===c.start+c.bars-1; if(!last&&s.bars-(b+1)>bl+1) return;
-  const nx=s.sections[k+1]; if(nx&&nx.held&&s.bars-(b+1)>bl+1) return; const L=s.sections.map(x=>({...x,_o:x})), F=[...s.fills]; let need=nx&&nx.held?0:1;
+  const nx=s.sections[k+1]; if(nx&&nx.tap&&!c.tap||nx&&nx.tap&&nx.start===b+1) return;   // a tapped section is about to start: that is the one to hold
+  if(nx&&nx.held&&s.bars-(b+1)>bl+1) return; const L=s.sections.map(x=>({...x,_o:x})), F=[...s.fills]; let need=nx&&nx.held?0:1;
   while(need||L.reduce((a,x)=>a+x.bars,0)-(b+1)<=bl+1){ const {_k,_o,full,...x}=L[k]; L.splice(k+1,0,{...x,bars:full||x.bars,held:true}); F.splice(k+1,0,"tom"); need=0; }
   const kf=s.keyFrom; arcForm(s,L,F); if(b>=kf&&s.keyFrom>1e8) s.keyFrom=kf; }
 // arcTick(p, s): at each bar line of the song on air (ptrnBar), before it's written: a waiting tap, then HOLD
@@ -5178,7 +5179,7 @@ function ooExtras(s,sec,sb,i,tt,d,tr,notes,LY,bar,pNow,pLen){ if(s.st.oo!=="anth
   if(sc==="intro"&&on2("extra")&&(i===0||i===2)) D.kick(s,tt,.45+.06*sb,s.kTn||s.kTune); }
 // M.ooStab: the recipe's short chord: two saws a note, wide, the filter snapping shut (trailer2_score.py, stabs)
 M.ooStab=(s,t,notes,dur,v=1,cut=1500)=>{ const d=Math.min(.3,dur), end=t+d+.07, lp=filt("lowpass",cut,1.6), g=ctx.createGain(); lp.frequency.setValueAtTime(Math.min(6000,cut*1.45),t); lp.frequency.exponentialRampToValueAtTime(cut*.45,t+.2); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.085*v,t+.004); g.gain.exponentialRampToValueAtTime(.034*v,t+d); g.gain.linearRampToValueAtTime(0,end);
-  lp.connect(g); g.connect(s.mu); to(g,s,.25); chordSaws(notes,[-10,8],t,end+.02,lp,null,0); };
+  lp.connect(g); g.connect(s.mu); to(g,s,.25); chordSaws(notes,LEAN()?[0]:[-10,8],t,end+.02,lp,null,0); };
 // OO_BASS: an anthem's bass by scene: the figure (0 root, c an octave up, 7 fifth, a the note under the octave) and where its
 // filter opens from and to over the section (trailer2_score.py: PULSE_, GALLOP, RUN, EIGHT)
 const OO_BASS={intro:["0000000000000000",95,420],verse:["0.000.000.000.ca",330,850],build:["0000000000000000",240,1600],chorus:["00c000c000c007ca",1200,1900],plus:["00c000c000c007ca",1700,2700],drop:["00c000c000c007ca",1500,2600],half:["0.c.0.c.0.c.0.c.",600,1500],bridge:["0.c.0.c.0.c.0.c.",300,1000],layer:["0.c.0.c.0.c.0.c.",420,1400],strip:["0.000.000.000.ca",1500,420],fade:["00c000c000c007ca",1500,600]};

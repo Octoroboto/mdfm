@@ -29,7 +29,8 @@ for (const id of ["ptrn", "wstt"]) test(`${id}: every scene starts on the next b
 });
 test("HOLD repeats the section until it's let go, even at the end of a song; then the song goes on", async () => {
   const { r, run } = sim("wstt", 9); r.start(); await run(3); r.songGo("chorus"); r.setSong({ hold: true }); await run(90); let i = r.songInfo(); assert.equal(i.arc, "chorus"); assert.ok(i.hold); const t = r.nowPlaying().title;
-  r.setSong({ hold: false }); assert.ok(await until(run, () => r.songInfo().arc !== "chorus", 45)); assert.equal(r.nowPlaying().title, t);
+  r.songGo("plus"); assert.ok(await until(run, () => r.songInfo().arc === "plus", 12), "a section that waits a bar gets through HOLD"); await run(60); assert.equal(r.songInfo().arc, "plus");
+  r.setSong({ hold: false }); assert.ok(await until(run, () => r.songInfo().arc !== "plus", 45)); assert.equal(r.nowPlaying().title, t);
   r.songSeek(r.songInfo().form.length - 1); await run(3); r.setSong({ hold: true }); await run(120); assert.equal(r.nowPlaying().title, t, "held at the end: no new song"); r.stop();
 });
 test("tapping a block of the form goes there; LENGTH sets a tapped section's bars", async () => {

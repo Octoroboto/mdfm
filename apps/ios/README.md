@@ -1,6 +1,6 @@
-# MDFM for iPhone and iPad (0.5.0)
+# MDFM for iPhone and iPad (0.6.0)
 
-PTRN, live, in the VOID look: the same engine as everywhere else in a slimmer page (`dist/phone.html`, copied in at build time), inside a small Swift app that adds:
+PTRN and WSTT, live, in the VOID look: the same engine as everywhere else in a slimmer page (`dist/phone.html`, copied in at build time), inside a small Swift app that adds:
 
 - **Voices as audio** (`Speech.swift`): Apple's voices are rendered and mixed into the music, so a line no longer interrupts it.
 - **The lock screen** (`RadioPlayer.swift`): keeps the app awake in the background while the live station plays, and plays CAR's finished songs itself, with lock-screen, headphone and CarPlay buttons. If iOS pauses the page while the phone is locked, recent songs repeat until new ones arrive.
