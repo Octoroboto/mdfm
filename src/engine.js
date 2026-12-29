@@ -1209,7 +1209,7 @@ function leadNote(s,n,d,tr,oct,i,inst,notes,nd){ const P=x=>((x%12)+12)%12, core
 // stays below G6; everything else gets itself again, quieter, 12 ms late and panned to one side. [inst, note, level, delay, pan]
 const LEAD_PURE=new Set(["piano","pluck","rhodesline","vibes"]);
 // leadDbl(s, inst, m): the double for lead note m (MIDI); 91 = G6 is the bell's ceiling; s.dpn is the song's double pan (+-.3)
-function leadDbl(s,inst,m){ return LEAD_PURE.has(inst)&&m+12<=91?["bell",m+12,.45,0,null]:[inst,m,.4,.012,s.dpn||.3]; }
+function leadDbl(s,inst,m){ return (LEAD_PURE.has(inst)||(s.arcSc&&LEAN()))&&m+12<=91?["bell",m+12,.45,0,null]:[inst,m,.4,.012,s.dpn||.3]; }
 // motifGen(base, deg, dens, half, len, start, lo, hi): base the MIDI note of degree 0; deg maps degrees to semitones; dens
 // the chance (about 0..1) of a note per step; half: half-time (no off-beat 16ths); len bars; start the first degree; lo/hi
 // the degree range. Returns [{i: step in the phrase, m: MIDI note, dg: degree, len: length in 16ths (1..8)}]. Draws R()
@@ -1516,7 +1516,8 @@ function playStep(s,step,t){
   const ck=s.chordsI, cmode=K.chords;
   // pb: the bar held chords and pads count from; pe: they come every pe bars (each bar when the chords change every bar in a
   // section of SONG's, twice a bar when a bar holds two chords)
-  const pb=s.pOff?bar-s.pOff:bar, own=AP&&(AP.own||s.arcd), pe=own&&cpb===1?1:2, pNow=(i===0&&(((own?sb:pb)%pe)===0||split))||(split&&i===8), pLen=split?8:16*pe;
+  const pb=s.pOff?bar-s.pOff:bar, own=AP&&(AP.own||s.arcd), pe=own&&cpb===1?1:2, twice=pe===1&&!split&&cb%2===0&&sb+1<sec.bars&&prog[(cb+1)%prog.length]===rawD, again=pe===1&&!split&&cb%2===1&&sb>0&&prog[(cb-1)%prog.length]===rawD,   // the same chord for two bars is held, not struck again
+    pNow=(i===0&&!again&&(((own?sb:pb)%pe)===0||split))||(split&&i===8), pLen=split?8:twice?32:16*pe;
   const CX=CHX[ck]; if(LY&&!LY.keys){} else if(CX&&cmode!=="sustain"&&cmode!=="sparse"){ if(!drop) CX(s,tt,i,notes,cmode,d,tr,bar,di); }
   // sustain: a 30-step chord every other bar (organ as itself, the guitar as a low root); mute: a short chord each bar
   else if(cmode==="sustain"){ if(pNow) (ck==="organ"?M.organ:ck==="guitar"?(s2,t2,n,du,v)=>M.guitar(s2,t2,Math.min(...n)-12,du,v*.8):SUSK[ck]?M[SUSK[ck]]:M.rhodes)(s,tt,notes,sp*(pLen-2),.7); }
@@ -1649,6 +1650,7 @@ function setupSong(s,t,fadeBars,dest,rev,id){
   Object.assign(s,makeBus(dest||musicDuck,rev||songRev)); s.mxId=id||"mdfm"; s.ld=G(1.1); s.ld.connect(s.mlp);   // 1.25 (E2): the lead bus, beside the music bus but not ducked
   if(s.kit&&s.kit.lp){ s.dr.disconnect(); const lp=filt("lowpass",s.kit.lp,.5), sh=ctx.createWaveShaper(); sh.curve=SAT; s.dr.connect(lp).connect(sh).connect(G(.6)).connect(s.bus); }   // the dusty kit: darker, a little saturated
   // gNative/gKey: GROOVE's key control transposes from this song's own key; the DJ set loads its word samples
+  if(ARC_IDS[id]) kRate(s.mlp.frequency);   // 1.46: its slow sweeps don't need working out sample by sample
   s.gNative=true; s.gKey={root:s.root,sc:s.sc}; if(s.st.set) loadVoiceSamples();   // (1.24: this line had slipped into the comment above in 1.23.0, so TUNE's key and swing skipped songs)
   if(s.st.drive&&!(s.kit&&s.kit.lp)){ s.dr.disconnect(); const sh=ctx.createWaveShaper(); sh.curve=SAT; s.dr.connect(G(s.st.drive)).connect(sh).connect(G(.8)).connect(s.bus); }   // CLUK: the drums pushed into a little saturation
   if(s.st.cx) loadClukSamples(); 
@@ -4617,8 +4619,8 @@ Object.assign(M,{
     a.connect(lp); b.connect(lp); c.connect(cg); cg.connect(lp); lp.connect(l2); l2.connect(g); g.connect(bOut(s)); for(const o of [a,b,c]){ o.start(t); o.stop(end+.02); } bDuck(s,t,.7); },
   // coldpulse(s, t, m, dur, v, bright): the trailer's bass: a clean, short saw pluck; bright: where its harmonics fade
   coldpulse(s,t,m,dur,v=1,bright=1400){ const f=mtof(m), d=.17, lp=filt("lowpass",300,.7), g=ctx.createGain(), sub=osc("sine",subF(f)), sg=G(.5); lp.frequency.setValueAtTime(120+bright,t); lp.frequency.exponentialRampToValueAtTime(150,t+.14);
-    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.26*v*CDLV.coldpulse,t+.003); g.gain.exponentialRampToValueAtTime(.03*v*CDLV.coldpulse,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.02);
-    for(const dt of [-5,5]){ const o=osc("sawtooth",f); o.detune.value=dt; o.connect(lp); o.start(t); o.stop(t+d+.04); } sub.connect(sg); sg.connect(lp); sub.start(t); sub.stop(t+d+.04); lp.connect(g); g.connect(bOut(s)); bDuck(s,t,.7); },
+    g.gain.setValueAtTime(0,t); if(LEAN()) v*=1.3; g.gain.linearRampToValueAtTime(.26*v*CDLV.coldpulse,t+.003); g.gain.exponentialRampToValueAtTime(.03*v*CDLV.coldpulse,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.02);
+    for(const dt of LEAN()?[0]:[-5,5]){ const o=osc("sawtooth",f); o.detune.value=dt; o.connect(lp); o.start(t); o.stop(t+d+.04); } sub.connect(sg); sg.connect(lp); sub.start(t); sub.stop(t+d+.04); lp.connect(g); g.connect(bOut(s)); bDuck(s,t,.7); },
   // subdrone(s, t, m, dur, v): a low hum: two sines a hair apart (a slow beat) and a quiet octave
   subdrone(s,t,m,dur,v=1){ v*=s.st&&s.st.subL||1; const f=subF(mtof(m)), g=ctx.createGain(), end=t+dur+.5; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.16*v*CDLV.drone,t+.4); g.gain.setValueAtTime(.16*v*CDLV.drone,t+dur); g.gain.linearRampToValueAtTime(.0001,end); g.connect(bOut(s));
     for(const [k,a] of [[1,.6],[1.004,.6],[2.003,.35],[3.001,.1]]){ const o=osc("sine",f*k), x=G(a); o.connect(x); x.connect(g); o.start(t); o.stop(end+.02); } },
@@ -4626,8 +4628,8 @@ Object.assign(M,{
   coldpluck(s,t,m,dur,v=1,pn=0){ const f=mtof(m), lp=filt("lowpass",2600,.6), g=ctx.createGain(), p=pan(pn), d=.62; lp.frequency.setValueAtTime(Math.min(7000,1500+1700*v),t); lp.frequency.exponentialRampToValueAtTime(420,t+.26);
     env(g,t,.0025,.15*v*CDLV.coldpluck,d); for(const dt of [-1.5,1.5]){ const o=osc("sawtooth",f); o.detune.value=dt*2; o.connect(lp); o.start(t); o.stop(t+d+.05); } lp.connect(g); g.connect(p); p.connect(s.mu); g.connect(exBus(s).inp); to(g,s,.35); },
   // dotpluck(s, t, m, dur, v, pn, bright): the trailer's arpeggio note: shorter and cleaner
-  dotpluck(s,t,m,dur,v=1,pn=0,bright=2200){ const f=mtof(m), lp=filt("lowpass",2000,.7), g=ctx.createGain(), p=pan(pn); lp.frequency.setValueAtTime(bright+200,t); lp.frequency.exponentialRampToValueAtTime(260,t+.2); env(g,t,.002,.15*v*CDLV.dot,.21);
-    for(const dt of [-5,5]){ const o=osc("sawtooth",f); o.detune.value=dt; o.connect(lp); o.start(t); o.stop(t+.25); } lp.connect(g); g.connect(p); p.connect(s.mu); g.connect(exBus(s).inp); to(g,s,.2); },
+  dotpluck(s,t,m,dur,v=1,pn=0,bright=2200){ const f=mtof(m), lp=filt("lowpass",2000,.7), g=ctx.createGain(), p=pan(pn); lp.frequency.setValueAtTime(bright+200,t); lp.frequency.exponentialRampToValueAtTime(260,t+.2); env(g,t,.002,.15*v*(LEAN()?1.35:1)*CDLV.dot,.21);
+    for(const dt of LEAN()?[0]:[-5,5]){ const o=osc("sawtooth",f); o.detune.value=dt; o.connect(lp); o.start(t); o.stop(t+.25); } lp.connect(g); g.connect(p); p.connect(s.mu); g.connect(exBus(s).inp); to(g,s,.2); },
   // spicc(s, t, m, dur, v): a short bowed stroke, a section of low strings
   spicc(s,t,m,dur,v=1){ const f=mtof(m), lp=filt("lowpass",2300,.6), g=ctx.createGain(); env(g,t,.011,.12*v*CDLV.spicc,.24); for(const dt of LEAN()?[-6,6]:[-7,0,7]){ const o=osc("sawtooth",f); o.detune.value=dt; o.connect(lp); o.start(t); o.stop(t+.29); } lp.connect(g); g.connect(s.mu); to(g,s,.45); },
   // lonelead(s, t, m, dur, v, prev): one voice with itself an octave down; slides from the last note, vibrato only once settled
@@ -5174,7 +5176,7 @@ const OO_STAB="x..x..x...x..x..", OO_STABV="x.....x.....x...";
 function ooExtras(s,sec,sb,i,tt,d,tr,notes,LY,bar,pNow,pLen){ if(s.st.oo!=="anthem") return; const sc=sec.arc, on2=k=>!LY||LY[k], full=sc==="chorus"||sc==="plus"||sc==="fade"; s.ooS=sc; s.ooU=Math.min(1,(sb+i/16)/(sec.full||sec.bars));
   const P=full||sc==="drop"||(sc==="layer"&&sb>=4)||sc==="strip"?OO_STAB:sc==="verse"&&sb>=2?OO_STABV:"";
   if(P[i]==="x"&&on2("keys")) M.ooStab(s,tt,notes,s.sp*(P===OO_STAB?2.1:3),i===0?1:.82,sc==="verse"?900:1200+1100*s.ooU);
-  if(pNow&&on2("pad")&&poolOn("pad","warchoir")&&(sc==="half"||sc==="plus"||sc==="bridge"||sc==="quiet"||(sc==="intro"&&sb>=1)||(sc==="chorus"&&sb>=4)||(sc==="build"&&sb>=2))) M.warchoir(s,tt,notes.map(x=>x+12),s.sp*pLen,sc==="plus"||sc==="half"?.95:.6);
+  if(pNow&&on2("pad")&&poolOn("pad","warchoir")&&(sc==="half"||sc==="plus"||sc==="bridge"||sc==="quiet"||(sc==="intro"&&sb>=1)||(sc==="chorus"&&sb>=4)||(sc==="build"&&sb>=2))) M.warchoir(s,tt,(LEAN()?notes.slice(-3):notes).map(x=>x+12),s.sp*pLen,sc==="plus"||sc==="half"?.95:.6);
   if((i===4||i===11)&&on2("perc")&&(sc==="verse"||(sc==="drop"&&sb>=2))) D.iron(s,tt,sc==="verse"?.7:.55,i===4?-.35:.35);
   if(sc==="intro"&&on2("extra")&&(i===0||i===2)) D.kick(s,tt,.45+.06*sb,s.kTn||s.kTune); }
 // M.ooStab: the recipe's short chord: two saws a note, wide, the filter snapping shut (trailer2_score.py, stabs)
