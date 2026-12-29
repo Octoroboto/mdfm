@@ -23,7 +23,7 @@ function mountPlays(radio, boxes, { lists = {}, inst = null } = {}, kit = {}) { 
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const ui = { open: {}, ...load("mdfmPlaysUI") }, only = load("mdfmPlaysOnly"), sets = load("mdfmSets"); if (!ui.open || typeof ui.open !== "object") ui.open = {};
   let editing = false, naming = "", swallow = false;   // naming: the tab whose SAVE SET form is open.   // swallow: lifting the finger after a hold must not count as a tap on whatever is under it by then
-  const sid = () => (radio.getStation && radio.getStation() ? radio.getStation().id : "mdfm"), HASINST = ["mdfm", "ptrn", "cluk"];
+  const sid = () => (radio.getStation && radio.getStation() ? radio.getStation().id : "mdfm"), HASINST = ["mdfm", "ptrn", "wstt", "cluk"];
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (cls, text, fn) => { const b = el("button", "btn " + cls, text); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
   // ===== the switches: read from and written to the Settings checkboxes =====

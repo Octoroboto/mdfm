@@ -64,7 +64,7 @@
   // ===== Now playing and the station dial =====
   // npText(s): the now-playing line for a "nowplaying" event s ({ station, title, artist, style, bpm, time, talk... }), worded per station.
   const np=$("#np"), cap=$("#cap"); let capT=0;
-  const npText=s=>s.station==="cluk"?(s.talk?`${s.style} · “${s.title}” · ${s.artist}`:`“${s.title}” · ${s.artist} · ${String(s.style).toLowerCase()} · ${s.bpm} BPM`):s.station==="ptrn"?`“${s.title}” · ${s.artist} · ${String(s.style).toLowerCase()} · ${s.bpm} BPM${s.time&&s.time!=="4/4"?" · "+s.time:""}`:s.station==="ptlk"||(s.station==="hearye"&&s.talk)?`${s.style} · “${s.title}” · ${s.artist}`:s.station==="hearye"?`“${s.title}” · ${s.artist} · ${s.style.toLowerCase()}`:s.station==="wybc"?`“${s.title}” · ${s.artist} · ambient piano`:`“${s.title}” · ${s.style.toLowerCase()} · ${s.bpm} BPM`;
+  const npText=s=>s.station==="cluk"?(s.talk?`${s.style} · “${s.title}” · ${s.artist}`:`“${s.title}” · ${s.artist} · ${String(s.style).toLowerCase()} · ${s.bpm} BPM`):s.station==="ptrn"||s.station==="wstt"?`“${s.title}” · ${s.artist} · ${String(s.style).toLowerCase()} · ${s.bpm} BPM${s.time&&s.time!=="4/4"?" · "+s.time:""}`:s.station==="ptlk"||(s.station==="hearye"&&s.talk)?`${s.style} · “${s.title}” · ${s.artist}`:s.station==="hearye"?`“${s.title}” · ${s.artist} · ${s.style.toLowerCase()}`:s.station==="wybc"?`“${s.title}” · ${s.artist} · ambient piano`:`“${s.title}” · ${s.style.toLowerCase()} · ${s.bpm} BPM`;
   radio.on("nowplaying",s=>{ np.textContent=`Now playing: ${npText(s)}`; });
   // ===== CAR (1.38) =====
   // The CAR button (beside LET IT RIDE): plays ready-made songs, a song ahead, so a phone on CarPlay or with the screen locked
@@ -80,18 +80,19 @@
       cb.addEventListener("click",e=>{ if(e.detail>0) cb.blur(); const nv=!radio.isCar(); radio.setCar(nv); try{ localStorage.setItem("mdfmCar",nv?"1":"0"); }catch(err){} show(); }); } }
   // Stations: WYBC 88.1 (Collin's ambient piano), HEARYE 95.5 (Renn Faire Radio), MDFM 99.9 HD and PTLK 108.0 (talk). The arrows switch; the choice is remembered on this device.
   const stLS="mdfmStation", showStation=st=>{ if(!st) return; $("#stName").textContent=st.name; document.documentElement.dataset.station=st.id;   // showStation(st): puts the station name on the display and words the Next and Station ID buttons for it; data-station lets the CSS and skins react
-    const w=st.id==="wybc"||st.id==="hearye", t=st.id==="ptlk", pt=st.id==="ptrn"; $("#skipBtn").textContent=t?"Next show":w?"Next piece":pt?"Next track":"Next song"; $("#spotBtn").textContent=pt?"Drop a tag":w||t?"Station ID":"Station break";
-    $("#skipBtn").title=st.id==="cluk"?"Skip to the next song":t?"Skip to a new show":st.id==="hearye"?"On to the next piece":w?"A new piece":pt?"Mix into the next track on the next bar":"Skip to the next song"; $("#spotBtn").title=pt?"A station tag on the beat":""; };
-  const PH=document.documentElement.dataset.phone!=null;   // 1.42: the iPhone app's page (dist/phone.html): PTRN only
-  if(PH&&radio.setStation) radio.on("station",st=>{ if(st.id!=="ptrn") setTimeout(()=>radio.setStation("ptrn"),0); });   // a MIX file made on another station still loads its mix
-  if(radio.setStation){ try{ const k=PH?"ptrn":localStorage.getItem(stLS); if(k) radio.setStation(k); }catch(e){}   // the last station picked on this device, if the engine still has it
+    const w=st.id==="wybc"||st.id==="hearye", t=st.id==="ptlk", pt=st.id==="ptrn"||st.id==="wstt", ws=st.id==="wstt"; $("#skipBtn").textContent=t?"Next show":w?"Next piece":pt?"Next track":"Next song"; $("#spotBtn").textContent=ws?"Drop a hit":pt?"Drop a tag":w||t?"Station ID":"Station break";
+    $("#skipBtn").title=st.id==="cluk"?"Skip to the next song":t?"Skip to a new show":st.id==="hearye"?"On to the next piece":w?"A new piece":pt?"Mix into the next track on the next bar":"Skip to the next song"; $("#spotBtn").title=ws?"A great brass note and a boom, on the next beat":pt?"A station tag on the beat":""; };
+  const PH=document.documentElement.dataset.phone!=null;   // 1.42: the iPhone app's page (dist/phone.html): PTRN only; 1.46: and WSTT
+  const PHS=["ptrn","wstt"], other=()=>radio.setStation(radio.getStation().id==="ptrn"?"wstt":"ptrn");
+  if(PH&&radio.setStation) radio.on("station",st=>{ if(!PHS.includes(st.id)) setTimeout(()=>radio.setStation("ptrn"),0); });   // a MIX file made on another station still loads its mix
+  if(radio.setStation){ try{ let k=localStorage.getItem(stLS); if(PH&&!PHS.includes(k)) k="ptrn"; if(k) radio.setStation(k); }catch(e){}   // the last station picked on this device, if the engine still has it
     showStation(radio.getStation());
     radio.on("station",st=>{ showStation(st); try{ localStorage.setItem(stLS,st.id); }catch(e){}
       if(!radio.isOn()) np.textContent=`Tuned to ${st.name}. Press the SOUND button to tune in.`; else if(st.id==="mdfm"&&window.AXMOD) window.AXMOD.sound("MDFM 99.9 HD"); });
     // step(d): the arrows; d is +1 (up the dial) or -1 (down)
-    const step=d=>()=>{ d>0?radio.nextStation():radio.prevStation(); };
+    const step=d=>()=>{ if(PH) other(); else d>0?radio.nextStation():radio.prevStation(); };
     $("#stPrev").addEventListener("click",step(-1)); $("#stNext").addEventListener("click",step(1));
-    if(PH||!radio.stations().some(s=>s.id!=="mdfm"&&s.available)) $("#stBtns").hidden=true;   // hide the arrows when MDFM 99.9 is the only station this build can play
+    if(!radio.stations().some(s=>s.id!=="mdfm"&&s.available)) $("#stBtns").hidden=true;   // hide the arrows when MDFM 99.9 is the only station this build can play
     // ===== Per-station "What plays" lists (this device) =====
     // Each list follows one pattern: radio.stationTypeList(id) gives [key, label, group?] rows, a checkbox per row (on unless saved
     // off), the whole set sent with radio.setStationTypes(id, {key: on}) at start and on every change, and saved to localStorage.
@@ -125,6 +126,13 @@
       const rs=()=>{ const t={}; rl.querySelectorAll("input[data-rtype]").forEach(cb=>t[cb.dataset.rtype]=cb.checked); return t; };
       radio.setStationTypes("ptrn",rs()); rl.addEventListener("change",()=>{ const t=rs(); radio.setStationTypes("ptrn",t); try{ localStorage.setItem("ptrnTypes",JSON.stringify(t)); }catch(e){} });
       $("#ptrnSet").hidden=false; }
+    // WSTT's kinds of song (this device)
+    const nl=$("#wsttList"), nlist=radio.stationTypeList("wstt");
+    if(nl&&nlist.length&&radio.stations().some(s=>s.id==="wstt"&&s.available)){ let nt={}; try{ nt=JSON.parse(localStorage.getItem("wsttTypes")||"{}"); }catch(e){} if(!nt||typeof nt!=="object"||Array.isArray(nt)) nt={};
+      for(const [k,label] of nlist){ const l=document.createElement("label"); l.className="opt"; l.innerHTML=`<input type="checkbox" data-ntype="${k}"> <span></span>`; l.querySelector("span").textContent=label; l.querySelector("input").checked=nt[k]!==false; nl.appendChild(l); }
+      const ns=()=>{ const t={}; nl.querySelectorAll("input[data-ntype]").forEach(cb=>t[cb.dataset.ntype]=cb.checked); return t; };
+      radio.setStationTypes("wstt",ns()); nl.addEventListener("change",()=>{ const t=ns(); radio.setStationTypes("wstt",t); try{ localStorage.setItem("wsttTypes",JSON.stringify(t)); }catch(e){} });
+      $("#wsttSet").hidden=false; }
     // CLUK's genres, shows and on-air switches, in groups with All / None (this device)
     const cl=$("#clukList"), clist=radio.stationTypeList("cluk");
     if(cl&&clist.length&&radio.stations().some(s=>s.id==="cluk"&&s.available)){ let ct={}; try{ ct=JSON.parse(localStorage.getItem("clukTypes")||"{}"); }catch(e){} if(!ct||typeof ct!=="object"||Array.isArray(ct)) ct={};
@@ -193,7 +201,7 @@
     // without Slack) are left alone.
     radio.on("mixfile",e=>{ if(!e||e.phase!=="switch") return;
       const sync=(sel,attr,t)=>{ const box=$(sel); if(!box||!t||typeof t!=="object") return; box.querySelectorAll(`input[${attr}]`).forEach(cb=>{ const k=cb.getAttribute(attr); if(!cb.disabled&&k in t) cb.checked=t[k]!==false; }); box.dispatchEvent(new Event("change")); };
-      const T=e.types||{}; sync("#typeList","data-type",T.mdfm); sync("#wybcList","data-wtype",T.wybc); sync("#hearyeList","data-htype",T.hearye); sync("#ptrnList","data-rtype",T.ptrn);
+      const T=e.types||{}; sync("#typeList","data-type",T.mdfm); sync("#wybcList","data-wtype",T.wybc); sync("#hearyeList","data-htype",T.hearye); sync("#ptrnList","data-rtype",T.ptrn); sync("#wsttList","data-ntype",T.wstt);
       sync("#clukList","data-ctype",T.cluk); sync("#ptlkList","data-ptype",T.ptlk); sync("#instList","data-itype",e.instruments); }); }
   else { const b=$("#stBtns"); if(b) b.hidden=true; }   // an engine without stations: no dial
   // ===== Captions, play controls and Save =====
@@ -218,7 +226,7 @@
   const mountMix=MDFM.mountMix||MDFM.mountTune;
   if(mountMix&&radio.setSound&&$("#tunePop")) mountMix(radio,{panel:$("#tunePop"),toggle:$("#tuneOn"),app,
     // 1.41: MIX's WHAT PLAYS tab works Settings' own checkboxes, so both places agree
-    plays:{lists:{mdfm:{box:$("#typeList"),attr:"data-type"},ptrn:{box:$("#ptrnList"),attr:"data-rtype"},cluk:{box:$("#clukList"),attr:"data-ctype"},wybc:{box:$("#wybcList"),attr:"data-wtype"},hearye:{box:$("#hearyeList"),attr:"data-htype"},ptlk:{box:$("#ptlkList"),attr:"data-ptype"}},inst:{box:$("#instList"),attr:"data-itype"}}});   // app: MIX FILE's EXPORT saves through the app's Save dialog (1.34)
+    plays:{lists:{mdfm:{box:$("#typeList"),attr:"data-type"},ptrn:{box:$("#ptrnList"),attr:"data-rtype"},wstt:{box:$("#wsttList"),attr:"data-ntype"},cluk:{box:$("#clukList"),attr:"data-ctype"},wybc:{box:$("#wybcList"),attr:"data-wtype"},hearye:{box:$("#hearyeList"),attr:"data-htype"},ptlk:{box:$("#ptlkList"),attr:"data-ptype"}},inst:{box:$("#instList"),attr:"data-itype"}}});   // app: MIX FILE's EXPORT saves through the app's Save dialog (1.34)
   else if($("#tuneOn")) $("#tuneOn").closest("label").hidden=true;
   // ===== The dock (1.41) =====
   // On a phone, once the display has scrolled away: a bar at the foot of the screen with the station arrows, the station and
@@ -227,7 +235,7 @@
       const mk=(t,l,f)=>{ const b=document.createElement("button"); b.type="button"; b.className="btn"; b.textContent=t; b.setAttribute("aria-label",l); b.addEventListener("click",f); return b; };
       const nm=mk("","Back to the top",()=>top.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})), n1=document.createElement("b"), n2=document.createElement("small"); nm.className="dockname"; nm.append(n1,n2);
       const pw=mk("SOUND","Sound",()=>{ snd.click(); show(); }); pw.classList.add("dockpw");
-      d.append(...(PH?[nm]:[mk("◀","Previous station",()=>$("#stPrev").click()),nm,mk("▶","Next station",()=>$("#stNext").click())]),pw,mk("SKIP","Skip to the next one",()=>radio.skip())); document.body.append(d);
+      d.append(...([mk("◀","Previous station",()=>$("#stPrev").click()),nm,mk("▶","Next station",()=>$("#stNext").click())]),pw,mk("SKIP","Skip to the next one",()=>radio.skip())); document.body.append(d);
       const show=()=>{ const st=radio.getStation&&radio.getStation(), s=radio.isOn()&&radio.nowPlaying&&radio.nowPlaying(); n1.textContent=st?st.name:"MDFM"; n2.textContent=s&&s.title?s.title:radio.isOn()?"On air":"Off"; pw.setAttribute("aria-pressed",String(radio.isOn())); };
       for(const e of ["nowplaying","station","state"]) radio.on(e,()=>setTimeout(show,0)); snd.addEventListener("change",()=>setTimeout(show,0)); show();
       new IntersectionObserver(es=>{ d.hidden=es[es.length-1].isIntersecting; document.documentElement.classList.toggle("docked",!d.hidden); show(); }).observe(top); } }
