@@ -97,6 +97,10 @@ const r = await p.evaluate(async () => {
   radio.resetFx(); out.fxZero = JSON.stringify(radio.getFx()) === JSON.stringify(radio.fxDefaults());
   // Instruments (1.23): the pool lists every kit, bass, keys, lead and pad; classic-only still renders; back to everything
   const IL = radio.instrumentList(); out.instN = IL.length; out.instClassic = IL.filter(x => x[3] === "classic").length; radio.setInstruments(Object.fromEntries(IL.map(([k, , , s]) => [k, s === "classic"])));
+  // WSTT 104.1 and SONG (1.46): plays, a tapped section comes in, its three kinds of song render, and back to MDFM
+  { radio.setStation("wstt"); radio.start(); let m = 0; for (let i = 0; i < 30; i++) { await new Promise(q => setTimeout(q, 100)); m = Math.max(m, ...radio.getSpectrum()); } const w = out.wstt = { np: radio.nowPlaying(), spec: m, went: false, renders: [] }; radio.songGo("quiet");
+    for (let i = 0; i < 80 && !w.went; i++) { await new Promise(q => setTimeout(q, 100)); w.went = radio.songInfo().arc === "quiet"; } radio.setStation("mdfm"); await new Promise(q => setTimeout(q, 800)); w.back = (radio.nowPlaying() || {}).bpm;
+    for (const style of ["OPPRESS ANTHEM", "OPPRESS MENU SYNTH", "OPPRESS MENU SWEEP"]) { const b3 = await radio.renderOffline("ptrn", 12, { style, from: 20 }), d = b3.getChannelData(0); let q = 0, p = 0; for (const x of d) { q += x * x; p = Math.max(p, Math.abs(x)); } w.renders.push([style, +Math.sqrt(q / d.length).toFixed(3), +p.toFixed(2)]); } }
   out.instRender = await (async () => { const b2 = await radio.renderOffline("ptrn", 6, { style: "HOUSE" }); const d = b2.getChannelData(0); let q = 0, p = 0; for (const x of d) { q += x * x; p = Math.max(p, Math.abs(x)); } return [+Math.sqrt(q / d.length).toFixed(3), +p.toFixed(2)]; })();
   radio.setInstruments(Object.fromEntries(IL.map(([k]) => [k, true]))); out.instAll = Object.values(radio.getInstruments()).every(Boolean);
   // TUNE: presets apply, reset returns to the defaults
@@ -150,16 +154,17 @@ r.mixFileErrs = errs4;
 console.log(r); await b.close(); srv.close();
 // The verdict: every check from above in one expression. Thresholds: spectrum > .05 means it moved; RMS > .02 means sound;
 // peak < 1.2-1.5 means no clipping.
-const ok = !errs.length && r.spectrumMax > 0.05 && r.rms > 0.02 && r.peak < 1.5 && r.kinds.includes("ad") && r.kinds.includes("id") && r.kinds.includes("interview") && r.examplePackUsed && r.np && r.fb.length > 4 && r.pod > 5 && r.cook > 5 && r.sp > 10 && r.hr > 5 && r.ga > 5 && r.stations.join() === "wybc,cluk,hearye,mdfm,ptrn,ptlk" && r.wybcSpectrum > 0.05 && r.wybcNp === "wybc" && r.backNp > 0
+const ok = !errs.length && r.spectrumMax > 0.05 && r.rms > 0.02 && r.peak < 1.5 && r.kinds.includes("ad") && r.kinds.includes("id") && r.kinds.includes("interview") && r.examplePackUsed && r.np && r.fb.length > 4 && r.pod > 5 && r.cook > 5 && r.sp > 10 && r.hr > 5 && r.ga > 5 && r.stations.join() === "wybc,cluk,hearye,mdfm,ptrn,wstt,ptlk" && r.wybcSpectrum > 0.05 && r.wybcNp === "wybc" && r.backNp > 0
   && r.ptlkSpectrum > 0.05 && r.ptlkNp && r.ptlkNp.station === "ptlk" && r.ptlkNp.style === "Button Mashers" && r.ptlkLive && r.ptlkWho.includes("Sal") && r.ptlkAir && r.ptlkAir.saveable && r.ptlkSkip === "ptlk" && r.backNp2 > 0
   && r.hearyeSpectrum > 0.05 && r.hearyeNp && r.hearyeNp.station === "hearye" && r.hearyeNp.artist && r.hearyeWho.some(w => /Crier/.test(w)) && r.hearyeJoust && r.hearyeAir && r.hearyeAir.saveable && r.backNp3 > 0 && r.hearyeSave[0] > 0.01 && r.hearyeSave[1] < 1.2
   && r.mixKeys === 10 && r.mixMig.join() === "0.5,0.25,0.4,false" && r.mixOther === 0 && r.mixRender[0] > 0.02 && r.mixRender[1] < 1.2 && r.mixZero && r.grvKeys === 26 && r.grvModes >= 15 && r.grvOther === 0 && r.grvRender[0] > 0.02 && r.grvRender[1] < 1.3 && r.grvZero && r.wybcSave.every(([rms, pk]) => rms > 0.01 && pk < 1.3)
   && r.ptMusic.length === 10 && r.ptMusic.every(([, rms, pk]) => rms > 0.02 && pk < 1.2) && r.phoneVsDry < 0 && r.presets >= 5 && r.tuned === "car" && r.untuned
   && r.ptrnSpectrum > 0.05 && r.ptrnNp && r.ptrnNp.station === "ptrn" && r.ptrnNp.style === "Funk" && r.ptrnNp.artist && r.ptrnSkip && r.ptrnGenres >= 49 && r.backNp4 > 0 && r.ptrnRenders.every(([, rms, pk]) => rms > 0.01 && pk < 1.3)
+  && r.wstt && r.wstt.np.station === "wstt" && r.wstt.np.bpm && r.wstt.spec > 0.05 && r.wstt.went && r.wstt.back > 0 && r.wstt.renders.every(([, rms, pk]) => rms > 0.02 && pk < 1.2)
   && r.fxKeys === 12 && r.e3Render[0] > 0.02 && r.e3Render[1] < 1.2 && r.e3Render[2] === 0 && r.eqCurve[0] < -3 && r.eqCurve[1] > 3 && Math.abs(r.eqCurve[2]) < 3 && r.bypass.join() === "true,false,false" && r.e3Zero && r.pad && r.fxRender[0] > 0.02 && r.fxRender[1] < 1.3 && r.fxZero && r.instN >= 40 && r.instClassic >= 20 && r.instRender[0] > 0.01 && r.instRender[1] < 1.3 && r.instAll
   && r.clukSpectrum > 0.05 && r.clukSong && r.clukSong.artist && r.clukSong.bpm > 100 && r.clukBreak && r.clukId && r.clukWho.some(w => /Rhonda|Clark/.test(w)) && r.backNp5 > 0 && r.clukTypes >= 20
   && r.clukRenders.every(([, rms, pk]) => rms > 0.02 && pk < 1.3) && r.clukCues.every(([, rms, pk]) => rms > 0.005 && pk < 1.3) && r.wired && !r.wireErrs.length
-  && r.mix.open && !r.mix.pop && r.mix.pos !== "absolute" && r.mix.label === "MIX" && r.mix.secs === 7 && r.mix.uw && r.mix.mountMix
+  && r.mix.open && !r.mix.pop && r.mix.pos !== "absolute" && r.mix.label === "MIX" && r.mix.secs === 8 && r.mix.uw && r.mix.mountMix
   && r.ui2.pad && r.ui2.view === "pad" && r.ui2.nodes === 6 && r.ui2.canvas && !r.ui2.chaos && r.ui2.glitch && r.ui2.drums && r.ui2.orig && r.ui2.padMix >= 1 && r.ui2.eq[0] > 0 && r.ui2.eq[1] && r.ui2.eq[2] && r.ui2.ghosts > 0 && r.ui2.origOn && r.ui2.origOff && r.ui2.repaint === "30%"
   && r.mixMoved.realism > 0 && r.mixMoved.low > 0 && r.mixMoved.pop > 0 && r.mixMoved.hum > 0 && r.mixMoved.echo > 0 && r.mixMoved.led && r.mixReset && r.mixClosed && !r.mixErrs.length
   && r.mixFile && r.mixFile.echo === .45 && r.mixFile.winds === false && r.mixFile.box === false && r.mixFile.savedFx === .45 && r.mixFile.savedW === false && /Loaded/.test(r.mixFile.stat) && !r.mixFileErrs.length;

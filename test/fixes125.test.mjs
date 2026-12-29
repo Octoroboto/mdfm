@@ -101,9 +101,9 @@ test("stations: one registry (unknown ids fall back to MDFM's switches), and opt
   const { r, run } = sim({});
   assert.deepEqual(r.getStationTypes("nope"), r.getStationTypes("mdfm"));
   assert.doesNotThrow(() => r.setStationTypes("constructor", { ads: true }));
-  assert.equal(r.stations().map(s => s.id).join(), "wybc,cluk,hearye,mdfm,ptrn,ptlk");
-  for (const id of ["wybc", "cluk", "hearye", "ptrn", "ptlk", "mdfm"]) { r.setStation(id); assert.equal(r.getStation().id, id); }
-  r.setStation("mdfm"); r.start(); await run(1); for (const id of ["cluk", "ptrn", "hearye", "ptlk", "wybc", "mdfm"]) { r.setStation(id); await run(3); r.skip(); await run(2); r.spotNow(); await run(2); }
+  assert.equal(r.stations().map(s => s.id).join(), "wybc,cluk,hearye,mdfm,ptrn,wstt,ptlk");
+  for (const id of ["wybc", "cluk", "hearye", "ptrn", "wstt", "ptlk", "mdfm"]) { r.setStation(id); assert.equal(r.getStation().id, id); }
+  r.setStation("mdfm"); r.start(); await run(1); for (const id of ["cluk", "ptrn", "wstt", "ptrn", "hearye", "ptlk", "wybc", "mdfm"]) { r.setStation(id); await run(3); r.skip(); await run(2); r.spotNow(); await run(2); }
   r.stop(); await run(1); done();
   const c = createMDFM({ audioContext: new FakeAudioContext(), station: "cluk" }); assert.equal(c.getStation().id, "cluk");
 });

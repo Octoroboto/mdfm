@@ -2,6 +2,21 @@
 
 Bump `version` in package.json and add an entry here with every change that gets merged to `main`.
 
+## 1.46.0 (2026-12-29, Rob)
+- **A new station, WSTT 104.1 ("We Sent Them This"):** only music in the manner of Rob's game Oppress-Oblige, written new every time. Nobody talks. Three kinds of song, each with a Settings switch:
+  - songs like "We Sent Them This": dark synth-pop at 100 BPM with its chords (borrowed ones too), bass figures, drum patterns, sinking glass line, builds that end in silence, half time, and a last chorus a tone up. The tune is the best of 500 tries, by the marks the game's own tune writer gives. About one song in eight reprises the original tune;
+  - the main menu's cold synth pieces, one in five of them in 5/4;
+  - the main menu's slow pieces with strings, choir and war drums.
+  - The station button drops a brass hit. Everything in MIX works on it, as on PTRN.
+- **MIX › SONG, on PTRN and WSTT: shape the song while it plays.**
+  - The whole song as a strip of blocks; tap one to go there.
+  - Twelve sections to tap: Intro, Verse, Build up, Chorus, Chorus +, Beat drop, Half time, Bridge, Quiet, Layer up, Strip down, Fade out. Each starts on the next bar and the song goes on after it. HOLD repeats a section.
+  - Your own chords for the verses and the choruses, with their names in the key you hear, rows to start from, bars per chord, and the key up or down.
+  - Layers: drums, hats, percussion, bass, keys, pads, melody and extras, each off or on.
+  - Each section has its own effects, filter, level and ending, coloured by the genre's family. SECTION FX sets how much.
+  - A PTRN song nobody touches plays as before. The settings are in MIX files, and Save records the song as you shaped it.
+- The iPhone page has both stations now (◀ ▶).
+
 ## 1.45.0 (2026-12-23, Rob)
 - **PTRN: ten "Score & dark synth" genres**, after the music of Rob's game Oppress-Oblige: Dark synth score, War score, Trailer synth, Battle score, Darksynth, Horror synth, Space synth, Cyberpunk, Berlin school and EBM.
   - The game's own tempos, scales, chord moves, bass figures and drum patterns, including 5/4. In hooks: great brass, a choir, booms and toms.

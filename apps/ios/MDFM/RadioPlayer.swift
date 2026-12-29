@@ -224,7 +224,7 @@ final class RadioPlayer {
 
     private func nowPlaying() {
         guard let song = current else { return }
-        let name = ["ptrn": "PTRN 101.1", "cluk": "CLUK 92.3"][song.station] ?? "MDFM 99.9 HD"
+        let name = ["ptrn": "PTRN 101.1", "wstt": "WSTT 104.1", "cluk": "CLUK 92.3"][song.station] ?? "MDFM 99.9 HD"
         var info: [String: Any] = [MPMediaItemPropertyTitle: song.title, MPMediaItemPropertyArtist: song.artist.isEmpty ? name : song.artist,
                                    MPMediaItemPropertyAlbumTitle: "\(name) · \(song.style)", MPMediaItemPropertyPlaybackDuration: song.seconds,
                                    MPNowPlayingInfoPropertyElapsedPlaybackTime: max(0, elapsed), MPNowPlayingInfoPropertyPlaybackRate: paused ? 0.0 : 1.0]

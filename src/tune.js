@@ -132,8 +132,8 @@ function mountMix(radio, opts = {}) {
   //   lite, void, perf are added further down (LITE "auto" | "on" | "off", VOID and PERF on or off).
   //   xyfx        1.37: the effect on PERFORM's XY pad's up-down axis ("echo" "reverb" "gate" "crush" "flange")
   // acc is merged on its own so a saved acc that lacks a section keeps that section's default.
-  const ui = { v: 1, open: false, section: plays ? "plays" : "sound", acc: { plays: true, inst: false, sound: true, style: true, groove: false, fx: false, perform: false }, styleView: "pad", eqBand: "p1", grooveCard: "tempo",
-    ...ui0, acc: { plays: true, inst: false, sound: true, style: true, groove: false, fx: false, perform: false, ...(obj(ui0.acc) || {}) } };
+  const ui = { v: 1, open: false, section: plays ? "plays" : "sound", acc: { plays: true, song: false, inst: false, sound: true, style: true, groove: false, fx: false, perform: false }, styleView: "pad", eqBand: "p1", grooveCard: "tempo",
+    ...ui0, acc: { plays: true, song: false, inst: false, sound: true, style: true, groove: false, fx: false, perform: false, ...(obj(ui0.acc) || {}) } };
   // saveUI(): write ui to its store
   const saveUI = () => us.set(ui);
 
@@ -323,11 +323,11 @@ function mountMix(radio, opts = {}) {
 
   // ---------- markup ----------
   // SEC: the sections this engine supports (one it lacks isn't built). NAMES: their names on the tabs and RESET labels.
-  const SEC = { plays: !!plays && has("stationTypeList"), inst: !!plays && !!plays.inst && has("instrumentList"), sound: has("setSound"), style: has("setStyleMix") && has("styleMixKeys"), groove: has("setGroove") && has("grooveKeys"), fx: has("setFx") && has("fxKeys"), perform: has("perfPad") && has("perfInfo") };   // 1.37: PERFORM
-  const NAMES = { plays: "Genres", inst: "Instruments", sound: "Sound", style: "Style", groove: "Groove", fx: "FX", perform: "Perform" };
+  const SEC = { plays: !!plays && has("stationTypeList"), song: typeof mountSong === "function" && has("songGo"), inst: !!plays && !!plays.inst && has("instrumentList"), sound: has("setSound"), style: has("setStyleMix") && has("styleMixKeys"), groove: has("setGroove") && has("grooveKeys"), fx: has("setFx") && has("fxKeys"), perform: has("perfPad") && has("perfInfo") };   // 1.37: PERFORM
+  const NAMES = { plays: "Genres", song: "Song", inst: "Instruments", sound: "Sound", style: "Style", groove: "Groove", fx: "FX", perform: "Perform" };
   // secHTML(k, h, badge, hint, body, extra): one section: a header (its h3 is the accordion button; a scope badge such as
   // ALL STATIONS or THIS STATION; extra controls; RESET; a hint) and the body. The ids tie tabs, headers and bodies for ARIA.
-  const secHTML = (k, h, badge, hint, body, extra = "") => `<section class="mx-sec" data-sec="${k}" id="${mkid("sec-" + k)}" aria-labelledby="${mkid("h-" + k)}"><header class="mx-sh"><h3><button type="button" class="mx-acc" id="${mkid("h-" + k)}" aria-controls="${mkid("body-" + k)}">${h}<i class="mx-dot" aria-hidden="true"></i></button></h3><span class="mx-badge" data-badge="${k}">${badge}</span>${extra}${rdBtn(`data-reset="${k}"`, "RESET", `Reset ${NAMES[k]}`, k === "style" || k === "groove" ? `Back to the song as written on this station` : k === "plays" || k === "inst" ? `Everything on for this station (you can undo it)` : k === "perform" ? `Let go of every trick (ROLL, XY). Your scenes stay` : `Back to how MDFM sounds as it is, on every station`)}<p class="mx-hint">${hint}</p></header><div class="mx-body" id="${mkid("body-" + k)}">${body}</div></section>`;
+  const secHTML = (k, h, badge, hint, body, extra = "") => `<section class="mx-sec" data-sec="${k}" id="${mkid("sec-" + k)}" aria-labelledby="${mkid("h-" + k)}"><header class="mx-sh"><h3><button type="button" class="mx-acc" id="${mkid("h-" + k)}" aria-controls="${mkid("body-" + k)}">${h}<i class="mx-dot" aria-hidden="true"></i></button></h3><span class="mx-badge" data-badge="${k}">${badge}</span>${extra}${rdBtn(`data-reset="${k}"`, "RESET", `Reset ${NAMES[k]}`, k === "style" || k === "groove" || k === "song" ? `Back to the song as written on this station` : k === "plays" || k === "inst" ? `Everything on for this station (you can undo it)` : k === "perform" ? `Let go of every trick (ROLL, XY). Your scenes stay` : `Back to how MDFM sounds as it is, on every station`)}<p class="mx-hint">${hint}</p></header><div class="mx-body" id="${mkid("body-" + k)}">${body}</div></section>`;
   // BYP: the engine call behind ORIGINAL (setMixBypass from 1.25 E3, setBypass before), or null: no ORIGINAL button
   const BYP = has("setMixBypass") ? "setMixBypass" : has("setBypass") ? "setBypass" : null;
   // 1.34: MIX FILE, a row under the head: a name, EXPORT, IMPORT (a hidden file picker) and the CROSSMIX length; FILES: the
@@ -352,6 +352,7 @@ function mountMix(radio, opts = {}) {
     `<div class="rd-btn mx-resetall"><button type="button" data-t="reset" aria-label="Reset everything in MIX for this station" title="Everything back: sound and EQ, this station's style and groove, and the effects"></button><small>RESET ALL</small></div><button type="button" class="btn mx-morebtn" data-t="more" aria-expanded="false" title="LITE, VOID, PERF, RESET ALL and MIX files">MORE ▾</button></div><p class="mx-car" hidden><span>CAR is playing ready-made songs, so changes come in with a later song.</span><button type="button" class="btn">GO LIVE</button></p>${FILES ? filesHTML() : ""}<p class="mx-bypnote" role="status" hidden>ORIGINAL: you're hearing the station as it is. Your mix comes back when you let go.</p>`;
   // WHAT PLAYS (1.41): filled by mountPlays once the drawer is in the page
   if (SEC.plays) html += secHTML("plays", "GENRES", "THIS STATION", "PAD: pull toward what you want more of. FADERS: exact amounts. LIST: pick one by one, or hold one to hear only that.", "");
+  if (SEC.song) html += secHTML("song", "SONG", "THIS STATION", "Shape the song while it plays. Tap a section and it starts on the next bar.", "");   // 1.46: filled by mountSong
   if (SEC.inst) html += secHTML("inst", "INSTRUMENTS", "THIS STATION", "PAD: pull toward the sounds you want. FADERS: exact amounts. LIST: pick one by one, or hold one to hear only that for its part.", "");   // 1.42: a tab of their own
   // SOUND
   // DEF: the engine's SOUND defaults (its keys decide which knobs exist); presets: [{id, name, sound}]; rooms: [{id, name}]
@@ -1312,8 +1313,10 @@ function mountMix(radio, opts = {}) {
   // WHAT PLAYS (1.41): never counts as "moved" (the dot and the MIX light are for the sound)
   if (SEC.plays) { const P = mountPlays(radio, { plays: $p('[data-sec="plays"] .mx-body'), inst: SEC.inst ? $p('[data-sec="inst"] .mx-body') : null }, plays, { Fader, faderHTML, live });
     // the first tab is named for what the station has: genres, shows, or both
-    const word = () => { const w = { ptrn: "Genres", cluk: "Genres" }[sid()] || "Shows", t = $p('[data-tab="plays"]'), h = $p('[data-sec="plays"] .mx-acc'); if (t) t.firstChild.data = w; if (h) h.firstChild.data = w.toUpperCase(); };
+    const word = () => { const w = { ptrn: "Genres", cluk: "Genres", wstt: "Genres" }[sid()] || "Shows", t = $p('[data-tab="plays"]'), h = $p('[data-sec="plays"] .mx-acc'); if (t) t.firstChild.data = w; if (h) h.firstChild.data = w.toUpperCase(); };
     S.plays = { paint() { word(); P.paint(); }, reset: () => P.reset("plays"), moved: () => false }; if (SEC.inst) S.inst = { paint() {}, reset: () => P.reset("inst"), moved: () => false }; word(); radio.on && radio.on("station", word); }
+  // SONG (1.46)
+  if (SEC.song) S.song = mountSong(radio, $p('[data-sec="song"] .mx-body'), { store: opts.songStore });
   // MORE (1.41): on a phone LITE, VOID, PERF, RESET ALL and MIX FILE fold away behind one button
   { const b = $p('[data-t="more"]'); b.addEventListener("click", () => { const v = !panel.hasAttribute("data-more"); panel.toggleAttribute("data-more", v); b.setAttribute("aria-expanded", String(v)); resized(); }); }
   // CAR (1.41): while CAR plays ready-made songs nothing in MIX can be heard until the next one: say so, and offer live
@@ -1331,7 +1334,7 @@ function mountMix(radio, opts = {}) {
   // scope(): the "Mixing <station>" line and the THIS STATION badges on the per-station sections (STYLE, GROOVE).
   function scope() { const st = station(), nm = st ? st.name : "";
     $p("[data-scope]").textContent = nm ? `Mixing ${nm}` : "";
-    for (const k of ["style", "groove"]) { const b = $p(`[data-badge="${k}"]`); if (b) b.textContent = nm ? `THIS STATION · ${nm}` : "THIS STATION"; } }
+    for (const k of ["song", "style", "groove"]) { const b = $p(`[data-badge="${k}"]`); if (b) b.textContent = nm ? `THIS STATION · ${nm}` : "THIS STATION"; } }
   // paintAll(): repaint every section, the scope line and the LED. Each section's own RESET button resets just that section.
   const paintAll = () => { for (const k of Object.keys(S)) S[k].paint(); scope(); led(); };
   for (const b of $$p("[data-reset]")) b.addEventListener("click", () => { const s = S[b.dataset.reset]; if (s) { s.reset(); led(); } });
@@ -1826,7 +1829,7 @@ html.mx-lite .mx-padbox,html.mx-lite .mx-padtxt,html.mx-lite .mx-eqg,html.mx-lit
 .mixdrawer:is([data-layout=board],[data-layout=acc]) .mx-fxgrid>[data-card=move]{grid-column:span 2}
 .mixdrawer[data-layout=board] .mx-in{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
 .mixdrawer[data-layout=board] .mx-in>:not(.mx-sec){grid-column:1/-1}
-.mixdrawer[data-layout=board] .mx-sec:is([data-sec=plays],[data-sec=inst]),.mixdrawer[data-layout=board] .mx-sec[data-sec=sound],.mixdrawer[data-layout=board] .mx-sec[data-sec=fx],.mixdrawer[data-layout=board] .mx-sec[data-sec=perform]{grid-column:1/-1}
+.mixdrawer[data-layout=board] .mx-sec:is([data-sec=plays],[data-sec=song],[data-sec=inst]),.mixdrawer[data-layout=board] .mx-sec[data-sec=sound],.mixdrawer[data-layout=board] .mx-sec[data-sec=fx],.mixdrawer[data-layout=board] .mx-sec[data-sec=perform]{grid-column:1/-1}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=style]{grid-column:1/6}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=groove]{grid-column:6/-1}
 .mixdrawer[data-layout=board] .mx-sec[data-sec=style]:not(:has(~ .mx-sec[data-sec=groove])){grid-column:1/-1}
@@ -1850,6 +1853,12 @@ html:not([data-phone]) .mixdrawer[data-layout=tabs] .mx-tabs::before{content:"";
 .mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn:nth-child(2){grid-column:span 19}
 .mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn:nth-child(4){grid-column:span 13}
 .mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(7):last-child)>.btn:nth-child(n+5){grid-column:span 20}
+/* 1.46: eight tabs, four and four */
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(8):last-child){grid-template-columns:repeat(60,minmax(0,1fr));column-gap:0}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(8):last-child)>.btn{margin:0 2.5px;grid-column:span 15}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(8):last-child)>.btn:nth-child(2){grid-column:span 12}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(8):last-child)>.btn:nth-child(3){grid-column:span 19}
+.mixdrawer[data-layout=tabs] .mx-tabs:has(>.btn:nth-child(8):last-child)>.btn:nth-child(4){grid-column:span 14}
 .mixdrawer[data-layout=tabs] .mx-tabs>.btn{position:relative;padding:0 2px;min-width:0;min-height:42px;font:600 12px/1.1 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .mixdrawer[data-layout=tabs] .mx-tabs .mx-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;margin:0}
 .mixdrawer[data-layout=tabs] .mx-sec:not([data-active]){display:none}
@@ -1956,6 +1965,32 @@ html:not([data-phone]) .mixdrawer[data-layout=tabs] .mx-tabs::before{content:"";
 /* FX: GLITCH flashes when it fires */
 .mx-k.fired .rd-knob{filter:drop-shadow(0 0 8px #ff5f56)}
 .mx-k.fired .mx-v{color:#fff;background:#ff5f56}
+/* ===== 1.46 SONG ===== */
+.mx-sec[data-sec=song] .mx-body{container-type:inline-size}
+.sg-in{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.sg-in[hidden],.sg-off[hidden]{display:none}.sg-off{margin:4px 0;font-size:.86rem}
+@container (min-width:640px){.sg-in{grid-template-columns:repeat(2,minmax(0,1fr))}.sg-now{grid-column:1/-1}}
+.sg-line{display:flex;align-items:baseline;gap:10px;min-height:1.5em;white-space:nowrap;overflow:hidden}.sg-line b{font-size:1.05rem;letter-spacing:.06em;color:#7fe22a}.sg-line span{font-size:.8rem;opacity:.85}.sg-next{margin-left:auto}.sg-next.due{color:#ffb347;opacity:1}
+.sg-form{display:flex;gap:3px;height:46px;min-width:0}
+.sg-form button{all:unset;box-sizing:border-box;position:relative;flex:1 1 0;min-width:0;height:46px;border-radius:4px;background:rgba(255,255,255,.1);cursor:pointer;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.sg-form button span{position:relative;z-index:1;font:600 9.5px/1 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;color:#f2f3f7;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}
+.sg-form button i{position:absolute;inset:0;background:rgba(127,226,42,.38);transform:scaleX(var(--p,0));transform-origin:0 50%}
+.sg-form button.at{outline:2px solid #7fe22a;outline-offset:-2px}.sg-form button.held{background:rgba(255,179,71,.22)}.sg-form button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.sg-scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.mixdrawer .sg-scenes .btn{min-height:50px;padding:2px 4px;font-size:.78rem;letter-spacing:.03em;white-space:nowrap}
+.mixdrawer .sg-in .btn.at{box-shadow:0 0 0 2px #7fe22a;color:#7fe22a}.mixdrawer .sg-in .btn.due{box-shadow:0 0 0 2px #ffb347;color:#ffb347}.mixdrawer .sg-hold[aria-pressed=true]{box-shadow:0 0 0 2px #ffb347;color:#ffb347}
+.sg-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sg-row>span{font-size:.72rem;letter-spacing:.1em;flex:0 0 auto}
+.sg-seg{display:flex;gap:5px;flex:1 1 200px;min-width:0}.mixdrawer .sg-seg .btn{flex:1 1 auto;min-width:0;min-height:40px;padding:2px 6px;font-size:.76rem;white-space:nowrap}.mixdrawer .sg-in .btn[aria-pressed=true]:not([data-ly]):not(.sg-hold):not([data-slot]){color:#7fe22a;box-shadow:inset 0 0 0 2px #7fe22a}
+.sg-scope{flex:0 1 auto;margin-left:auto}
+.sg-slots,.sg-pal{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.sg-slots{min-height:52px;align-content:start}.sg-pal{border-top:1px solid rgba(255,255,255,.12);padding-top:8px}
+.mixdrawer .sg-slots .btn,.mixdrawer .sg-pal .btn{min-height:52px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;letter-spacing:0}.sg-slots b,.sg-pal b{font-size:.98rem}.sg-slots small,.sg-pal small{font-size:.7rem;opacity:.65}
+.mixdrawer .sg-slots .btn[aria-pressed=true]{outline:2px dashed #ffb347;outline-offset:-3px}.mixdrawer .sg-pal .btn.sel{color:#ffb347}.sg-pmx{display:flex;gap:4px}.mixdrawer .sg-slots .sg-pm{flex:1 1 0;opacity:.75;font-size:1.1rem}
+.sg-tools{display:flex;gap:7px}.sg-tools .sg-sel{flex:1 1 0;min-width:0;min-height:42px;font-size:16px;color:inherit;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25);border-radius:5px;padding:0 8px}.mixdrawer .sg-tools .btn{min-height:42px;padding:0 12px;font-size:.76rem;white-space:nowrap}
+.sg-step{display:flex;align-items:center;gap:8px;margin-left:auto}.mixdrawer .sg-step .btn{width:52px;min-height:42px;font-size:1.15rem;padding:0}.sg-step output{min-width:2.4em;text-align:center;font-weight:700}
+.sg-layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.mixdrawer .sg-layers .btn{min-height:50px;padding:4px 2px;font-size:.72rem;letter-spacing:.02em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.sg-layers i{width:18px;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}.sg-layers .lit i{background:#7fe22a}.mixdrawer .sg-layers .btn[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.sg-fx{margin-top:0}.sg-stack{font-size:.76rem;opacity:.8;min-height:2.6em;line-height:1.3}
+:is(html.mx-void,html[data-flat]) .mixdrawer .sg-form button{background-color:#2a2d36!important}:is(html.mx-void,html[data-flat]) .mixdrawer .sg-form button i{background-color:#3f6d22!important}:is(html.mx-void,html[data-flat]) .mixdrawer .sg-form button.at{outline:2px solid var(--v-glow)!important}
+:is(html.mx-void,html[data-flat]) .mixdrawer .sg-in .btn:is(.at){outline:2px solid var(--v-glow)!important;outline-offset:-2px;color:var(--v-glow)!important}:is(html.mx-void,html[data-flat]) .mixdrawer .sg-in .btn:is(.due,.sg-hold[aria-pressed=true]){outline:2px solid #ffb347!important;outline-offset:-2px;color:#ffb347!important}
+:is(html.mx-void,html[data-flat]) .mixdrawer .sg-layers i{background-color:#3a3d47!important}:is(html.mx-void,html[data-flat]) .mixdrawer .sg-layers .lit i{background-color:var(--v-glow)!important}
 /* ===== 1.37 PERFORM ===== */
 /* two columns (PADS | XY, ROLL | DROP, SCENES across) once the section is 620 px wide, one column below */
 .mx-sec[data-sec=perform] .mx-body{container-type:inline-size}

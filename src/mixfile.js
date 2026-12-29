@@ -45,6 +45,7 @@ function mixSnapshot(radio, { name = "", types = null } = {}) {
     if (has("getStyleMix")) s.style = { w: radio.getStyleMix(id), ...(has("getStyleLanes") ? { lanes: radio.getStyleLanes(id) } : {}) };
     if (has("getGroove")) s.groove = radio.getGroove(id);
     if (has("getBeat")) s.beat = radio.getBeat(id);
+    if (has("songOk") && radio.songOk(id)) { const { hold, ...x } = radio.getSong(id); s.song = x; }   // 1.46: SONG, on PTRN and WSTT
     o.stations[id] = s; }
   return o;
 }
@@ -159,7 +160,8 @@ function mixApply(radio, data, { crossmix = 4, emit = () => {}, onFrame = null }
   const per = (id, x) => { if (!mxfObj(x)) return;
     if (mxfObj(x.style) && has("setStyleMix")) radio.setStyleMix({ w: mxfObj(x.style.w) || {}, lanes: mxfObj(x.style.lanes) || undefined }, id);
     if (mxfObj(x.groove) && has("setGroove")) radio.setGroove(x.groove, id);
-    if (mxfObj(x.beat) && has("setBeat")) radio.setBeat(x.beat, id); };
+    if (mxfObj(x.beat) && has("setBeat")) radio.setBeat(x.beat, id);
+    if (mxfObj(x.song) && has("setSong")) radio.setSong(x.song, id); };
   // switches(): what plays on every station, the instruments, ORIGINAL; then the "switch" event
   const switches = () => { const T = mxfObj(d.types) || {};
     for (const id of avail) { const t = mxfObj(T[id]); if (!t) continue; if (id === "mdfm" && has("setTypes")) radio.setTypes(t); else if (has("setStationTypes")) radio.setStationTypes(id, t); }
