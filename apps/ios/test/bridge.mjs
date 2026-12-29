@@ -31,6 +31,7 @@ await p.evaluate(() => __mdfmRemote("stop")); await p.waitForTimeout(600); ok(aw
 const n = (await songs()).length; await p.waitForTimeout(4000); ok((await songs()).length === n, "and nothing more arrives");
 // 1.42: easing off. A hot phone, then an audio clock that falls behind (live again: CAR off)
 await p.evaluate(() => { document.querySelector("#carBtn").click(); __mdfmRemote("play"); }); await p.waitForTimeout(2500);
+ok(await p.evaluate(() => { __radio.setStress(0); const f = __radio.perfStats(); return f.lite || f.ahead === .8; }), "the phone writes the music .8 s ahead (1.44)");
 ok(await p.evaluate(() => { __radio.setStress(0); __mdfmHeat(2); const a = __radio.getStress(); __mdfmHeat(0); return a === 1; }), "a hot phone eases the engine off");
 await p.evaluate(() => { __radio.setStress(0); const c = __radio.audioContext, g = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime").get, t0 = g.call(c); Object.defineProperty(c, "currentTime", { configurable: true, get() { return t0 + (g.call(c) - t0) * .85; } }); });
 await p.waitForTimeout(5000); ok(await p.evaluate(() => __radio.getStress() >= 1), "so does an audio clock that falls behind"); await p.evaluate(() => { delete __radio.audioContext.currentTime; __mdfmRemote("stop"); });

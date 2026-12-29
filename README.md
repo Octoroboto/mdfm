@@ -84,7 +84,7 @@ Six stations share one audio output (volume, EQ, meters, visualizer and MIX), on
   Star Quest, Hoard and Order; no repeats until every episode has aired), procedural jousting and royal show-pony broadcasts,
   and ads, each with its style's theme, bed, stingers and closing cadence. `src/faire.js` (`createFaire`) writes the talk.
 - **MDFM 99.9 HD**: everything above. About one song in four is in 3/4, 6/8, 5/4 or 7/8, picked to suit its genre (1.22).
-- **PTRN 101.1** (PATTERN, 1.22): no shows, no DJ. 34 genres in seven families (electronic, hip-hop and R&B, rock and pop,
+- **PTRN 101.1** (PATTERN, 1.22): no shows, no DJ. 71 genres in eleven families (1.45) (electronic, hip-hop and R&B, rock and pop,
   jazz/funk/soul, Latin and Caribbean, chill, country and folk), each a switch in its Settings; the station plays simple
   procedural tracks in whichever are on (MDFM's song writer, with genres of its own in `STY`), mixed one into the next
   with an equal-power blend, beat-matched when the tempos are close. The only voice is tags: station IDs and drops on the

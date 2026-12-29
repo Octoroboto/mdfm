@@ -52,7 +52,8 @@ function mountPlays(radio, boxes, { lists = {}, inst = null } = {}, kit = {}) { 
   const chip = (kind, r, small) => { const b = btn("pl-chip"); b.dataset.k = r.k; b.dataset.kind = kind; b.append(el("span", "", r.label)); if (small) b.append(el("small", "", small)); b.setAttribute("aria-pressed", String(r.cb.checked));
     b.title = "Tap: on or off. Hold (or right-click): only this one";
     let t = 0, x = 0, y = 0; const stop = () => { clearTimeout(t); t = 0; };
-    b.addEventListener("pointerdown", e => { if (e.button > 0) return; x = e.clientX; y = e.clientY; stop(); t = setTimeout(() => { t = 0; swallow = true; solo(kind, r); }, 450); });
+    b.addEventListener("pointerdown", e => { if (e.button > 0) return; x = e.clientX; y = e.clientY; stop(); const sy = win.scrollY, top = b.getBoundingClientRect().top;
+      t = setTimeout(() => { t = 0; if (Math.abs(win.scrollY - sy) > 2 || Math.abs(b.getBoundingClientRect().top - top) > 2) return; swallow = true; solo(kind, r); }, 450); });   // 1.45: not while the list is being scrolled (an iPhone may not say that a swipe took the touch over)
     b.addEventListener("pointermove", e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); }); for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, stop);
     b.addEventListener("contextmenu", e => { e.preventDefault(); if (swallow) return; stop(); solo(kind, r); });
     b.addEventListener("click", () => { write(kind, { [r.k]: !r.cb.checked }); sync(); });
