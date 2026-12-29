@@ -20753,9 +20753,12 @@ function arcStep(s,sec,A,sb,i,tt,LY){ if(A.hit&&sb===0&&i===0&&!sec.held&&!(s.st
 // ----- changing the form -----
 // arcForm(s, L, F): gives the song the sections L ({...section, _o: the section it came from}) and fills F, and moves the key change and
 // the second deck along with the section they belong to
-function arcForm(s,L,F){ const kf=s.keyFrom, db=s.deckB; let at=0, k2=1e9, d2=1e9; for(const x of L){ x.start=at; at+=x.bars; if(x._o){ if(x._o.start===kf) k2=x.start; if(x._o.start===db) d2=x.start; } }
-  for(const x of L) delete x._o; s.sections=L; s.fills=F; s.keyFrom=kf<1e8?k2:kf; s.deckB=db<1e8?d2:db; s.bars=Math.max(at,4); s.blendBars=0; s.arcd=true;
-  if(s.recipe) s.recipe={...s.recipe,sections:L.map(x=>({...x})),fills:[...F],bars:s.bars,keyFrom:s.keyFrom,deckB:s.deckB,arcd:true}; }
+// up: the song is already in its last key: it stays there even if that section is gone. Save's copy leaves HOLD's repeats out, so a
+// section held for an hour is still saved once
+function arcForm(s,L,F,up){ const kf=s.keyFrom, db=s.deckB; let at=0, k2=1e9, d2=1e9; for(const x of L){ x.start=at; at+=x.bars; if(x._o){ if(x._o.start===kf) k2=x.start; if(x._o.start===db) d2=x.start; } }
+  if(up&&k2>1e8) k2=kf; for(const x of L) delete x._o; s.sections=L; s.fills=F; s.keyFrom=kf<1e8?k2:kf; s.deckB=db<1e8?d2:db; s.bars=Math.max(at,4); s.blendBars=0; s.arcd=true;
+  if(s.recipe){ let n=0; const S=[], G=[], cut=b=>b>1e8?b:L.reduce((a,x)=>a+(!x.held&&x.start<b?Math.min(x.bars,b-x.start):0),0); L.forEach((x,j)=>{ if(x.held) return; const {_k,...y}=x; S.push({...y,start:n}); n+=x.bars; G.push(F[j]); });
+    s.recipe={...s.recipe,sections:S,fills:G,bars:Math.max(n,4),keyFrom:cut(s.keyFrom),deckB:cut(s.deckB),arcd:true}; } }
 // arcJump(s, b, sc, bars): scene sc from bar b on. What was playing ends there; what was to come after it still comes
 function arcJump(s,b,sc,bars){ const A=SCN[sc], old=s.sections, k=old.findIndex(x=>b>=x.start&&b<x.start+x.bars), cp=x=>({...x,_o:x}), L=[], F=[], n=k<0?old.length:k, up=b>=s.keyFrom;
   for(let j=0;j<n;j++){ L.push(cp(old[j])); F.push(s.fills[j]); }
@@ -20766,18 +20769,20 @@ function arcJump(s,b,sc,bars){ const A=SCN[sc], old=s.sections, k=old.findIndex(
   if(sc==="build"&&!(rest[0]&&rest[0].kind==="hook")){ L.push({kind:"hook",arc:"chorus",bars:8}); F.push("snareroll"); }   // a build always leads to a chorus
   rest.forEach((x,j)=>{ L.push(cp(x)); F.push(s.fills[n+1+j]||"tom"); });
   if(!rest.length&&sc!=="fade"&&sc!=="strip"){ L.push(s.st.oo?{kind:"verse",arc:"strip",bars:8}:{kind:"outro",bars:4}); F.push("none"); }
-  const kf=s.keyFrom; arcForm(s,L,F); if(up&&s.keyFrom>1e8) s.keyFrom=kf;   // already up: stays up
+  arcForm(s,L,F,up);
   if(sc==="fade") s.blendBars=1; }
 // arcHold(s, b): HOLD: keeps a repeat of the section on air waiting right behind it, and the song's end out of reach
 function arcHold(s,b){ let k=s.sections.findIndex(x=>b>=x.start&&b<x.start+x.bars); const c=s.sections[k]; if(!c||c.arc==="fade") return; const bl=s.blendBars||ptrnBlendBars(s), last=b===c.start+c.bars-1; if(!last&&s.bars-(b+1)>bl+1) return;
   const nx=s.sections[k+1]; if(nx&&nx.tap&&!c.tap||nx&&nx.tap&&nx.start===b+1) return;   // a tapped section is about to start: that is the one to hold
   if(nx&&nx.held&&s.bars-(b+1)>bl+1) return; const L=s.sections.map(x=>({...x,_o:x})), F=[...s.fills]; let need=nx&&nx.held?0:1;
+  for(let j=k-1;j>0;j--) if(L[j].held&&L[j-1].held){ L[j-1].bars+=L[j].bars; L.splice(j,1); F.splice(j,1); k--; }   // the repeats already played become one, so the list never grows
   while(need||L.reduce((a,x)=>a+x.bars,0)-(b+1)<=bl+1){ const {_k,_o,full,...x}=L[k]; L.splice(k+1,0,{...x,bars:full||x.bars,held:true}); F.splice(k+1,0,"tom"); need=0; }
-  const kf=s.keyFrom; arcForm(s,L,F); if(b>=kf&&s.keyFrom>1e8) s.keyFrom=kf; }
+  arcForm(s,L,F,b>=s.keyFrom); }
 // arcTick(p, s): at each bar line of the song on air (ptrnBar), before it's written: a waiting tap, then HOLD
 function arcTick(p,s){ if(s.handed) return; const a=arcOf(p.id), q=a.req, b=Math.floor(s.step/16);
-  if(q){ a.req=null; if(q.seek!=null){ const x=s.sections[q.seek]; if(x){ s.step=x.start*16; s.arcd=true; } } else if(SCN[q.go].gap&&b>0) arcJump(s,b+1,q.go,a.len); else arcJump(s,b,q.go,a.len); }
-  const bb=Math.floor(s.step/16); if(a.hold) arcHold(s,bb); else if(s.sections.some(x=>x.held&&x.start>bb)){ const L=[], F=[]; s.sections.forEach((x,j)=>{ if(x.held&&x.start>bb) return; L.push({...x,_o:x}); F.push(s.fills[j]); }); const kf=s.keyFrom; arcForm(s,L,F); if(bb>=kf&&s.keyFrom>1e8) s.keyFrom=kf; } }
+  if(q){ a.req=null; if(q.seek!=null){ let j=q.seek; while(j>0&&s.sections[j]&&s.sections[j].held) j--; const x=s.sections[j];   // a repeat: the section itself
+      if(x){ s.step=x.start*16; s.arcd=true; } } else if(SCN[q.go].gap&&b>0) arcJump(s,b+1,q.go,a.len); else arcJump(s,b,q.go,a.len); }
+  const bb=Math.floor(s.step/16); if(a.hold) arcHold(s,bb); else if(s.sections.some(x=>x.held&&x.start>bb)){ const L=[], F=[]; s.sections.forEach((x,j)=>{ if(x.held&&x.start>bb) return; L.push({...x,_o:x}); F.push(s.fills[j]); }); arcForm(s,L,F,bb>=s.keyFrom); } }
 // arcGo(id, sc) / arcSeek(id, k): the page's taps: a scene, or section k of the form, from the next bar line. False with nothing on air
 function arcGo(id,sc){ if(!SCN[sc]||!on||station!==id||!ARC_IDS[id]||!pfSong()||carNat()) return false; arcOf(id).req={go:sc}; emit("song",{id}); return true; }
 function arcSeek(id,k){ const s=on&&station===id&&ARC_IDS[id]&&!carNat()?pfSong():null; if(!s||!s.sections[k]) return false; arcOf(id).req={seek:k}; emit("song",{id}); return true; }
@@ -23274,7 +23279,7 @@ if(STATIONS.some(s=>s.id===opts.station)&&stationOk(opts.station)) station=opts.
 // "Save song" on each station: the song (or piece) on air, rendered again from the top: {buffer, midi, info}, or null
 // renderPtrn: the PTRN track on air, from its recipe, with up to three of its tags, at TUNE's tempo, at most 15 minutes
 async function renderPtrn(id="ptrn"){ const call=(stationInfo(id)||{}).name; const L=ptrn?ptrn.songs:[], live=L.find(x=>!x.handed&&nowPlaying&&x.title===nowPlaying.title)||L.find(x=>!x.handed)||L[L.length-1]; if(!live) return null;
-      const sp=gOn(id,"bpm")?15/GRV[id].bpm:live.sp0||live.sp, secs=Math.min(900,live.bars*16*songSp(id,live)*meterRatio(live)+3);   // 1.25: as long as it plays with the style matrix's tempo pull
+      const sp=gOn(id,"bpm")?15/GRV[id].bpm:live.sp0||live.sp, secs=Math.min(900,(live.recipe&&live.recipe.bars||live.bars)*16*songSp(id,live)*meterRatio(live)+3);   // 1.25: as long as it plays with the style matrix's tempo pull
       const info=gFacts({station:id,stationName:call,title:live.title,artist:live.artist,style:live.genre,bpm:Math.round(15/sp),...songFacts(live)});
       const tags=id==="ptrn"&&ptrnTypes.tags&&ptrn?[...ptrn.ready.filter(x=>x.kind==="song"&&x.sid===live.title),...ptrn.ready.filter(x=>x.kind==="id")].slice(0,3):[];
       midiStart(id,.05,secs,{bpm:15/sp,time:songMeter(live)||"4/4",title:info.title,text:`${call}. ${info.style}, ${info.key}. ${info.artist}`});
@@ -24521,7 +24526,7 @@ function mountSong(radio, box, { store = null } = {}) {
     txt(g("name"), live ? i.name : radio.isOn && radio.isOn() ? "Starting…" : "SOUND is off"); txt(g("bar"), live ? `bar ${i.bar} of ${i.bars}` : ""); txt(g("next"), live ? i.hold && !i.next ? "HOLD" : i.coming ? "next: " + i.coming : "next: a new song" : "");
     g("next").classList.toggle("due", !!i.next);
     const f = live ? i.form : [], fk = f.map(x => x.name + x.bars + x.held).join("|"), F = g("form");
-    if (fk !== formKey) { formKey = fk; F.innerHTML = f.map((x, k) => `<button type="button" data-k="${k}" style="flex-grow:${x.bars}" title="${esc(x.name)}, ${x.bars} bars"${x.held ? ' class="held"' : ""}><span>${esc(ABBR[x.name] || x.name)}</span><i></i></button>`).join(""); }
+    if (fk !== formKey) { formKey = fk; F.innerHTML = f.map((x, k) => `<button type="button" data-k="${k}" style="flex-grow:${x.held ? Math.min(8, x.bars) : x.bars}" title="${esc(x.name)}${x.held ? ", held" : ""}, ${x.bars} bars"${x.held ? ' class="held"' : ""}><span>${esc(ABBR[x.name] || x.name)}</span><i></i></button>`).join(""); }
     [...F.children].forEach((b, k) => { const p = k < i.at ? 1 : k > i.at ? 0 : (i.bar - 1) / Math.max(1, i.bars); b.classList.toggle("at", k === i.at); const v = p.toFixed(2); if (b.style.getPropertyValue("--p") !== v) b.style.setProperty("--p", v); });
     for (const b of all("[data-sc]")) { b.classList.toggle("at", live && b.dataset.sc === i.arc); b.classList.toggle("due", i.next === b.textContent); }
     on(g("hold"), i.hold); for (const b of all("[data-len]")) on(b, +b.dataset.len === i.len); for (const b of all("[data-cpb]")) on(b, +b.dataset.cpb === i.cpb); for (const b of all("[data-scope]")) on(b, b.dataset.scope === scope);

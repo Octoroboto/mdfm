@@ -33,6 +33,10 @@ test("HOLD repeats the section until it's let go, even at the end of a song; the
   r.setSong({ hold: false }); assert.ok(await until(run, () => r.songInfo().arc !== "plus", 45)); assert.equal(r.nowPlaying().title, t);
   r.songSeek(r.songInfo().form.length - 1); await run(3); r.setSong({ hold: true }); await run(120); assert.equal(r.nowPlaying().title, t, "held at the end: no new song"); r.stop();
 });
+test("a section held for half an hour does not grow the form", async () => {
+  const { r, run } = sim("wstt", 9); only(r, "wstt", "anthem"); r.start(); await run(3); const n = r.songInfo().form.length; r.songGo("chorus"); r.setSong({ hold: true }); await run(1800); const i = r.songInfo(); assert.equal(i.arc, "chorus"); assert.ok(i.form.length <= n + 5, i.form.length + " blocks from " + n);
+  r.songSeek(i.at); r.setSong({ hold: false }); await run(4); assert.equal(r.songInfo().arc, "chorus"); assert.ok(r.songInfo().bars <= 16); r.stop();
+});
 test("tapping a block of the form goes there; LENGTH sets a tapped section's bars", async () => {
   const { r, run } = sim("wstt", 4); r.start(); await run(3); const f = r.songInfo().form, k = f.findIndex(x => x.name === "CHORUS +"); assert.ok(r.songSeek(k)); assert.ok(await until(run, () => r.songInfo().at === k, 8));
   r.setSong({ len: 16 }); r.songGo("half"); assert.ok(await until(run, () => r.songInfo().arc === "half", 8)); assert.equal(r.songInfo().bars, 16); r.stop();

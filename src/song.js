@@ -41,7 +41,7 @@ function mountSong(radio, box, { store = null } = {}) {
     txt(g("name"), live ? i.name : radio.isOn && radio.isOn() ? "Starting…" : "SOUND is off"); txt(g("bar"), live ? `bar ${i.bar} of ${i.bars}` : ""); txt(g("next"), live ? i.hold && !i.next ? "HOLD" : i.coming ? "next: " + i.coming : "next: a new song" : "");
     g("next").classList.toggle("due", !!i.next);
     const f = live ? i.form : [], fk = f.map(x => x.name + x.bars + x.held).join("|"), F = g("form");
-    if (fk !== formKey) { formKey = fk; F.innerHTML = f.map((x, k) => `<button type="button" data-k="${k}" style="flex-grow:${x.bars}" title="${esc(x.name)}, ${x.bars} bars"${x.held ? ' class="held"' : ""}><span>${esc(ABBR[x.name] || x.name)}</span><i></i></button>`).join(""); }
+    if (fk !== formKey) { formKey = fk; F.innerHTML = f.map((x, k) => `<button type="button" data-k="${k}" style="flex-grow:${x.held ? Math.min(8, x.bars) : x.bars}" title="${esc(x.name)}${x.held ? ", held" : ""}, ${x.bars} bars"${x.held ? ' class="held"' : ""}><span>${esc(ABBR[x.name] || x.name)}</span><i></i></button>`).join(""); }
     [...F.children].forEach((b, k) => { const p = k < i.at ? 1 : k > i.at ? 0 : (i.bar - 1) / Math.max(1, i.bars); b.classList.toggle("at", k === i.at); const v = p.toFixed(2); if (b.style.getPropertyValue("--p") !== v) b.style.setProperty("--p", v); });
     for (const b of all("[data-sc]")) { b.classList.toggle("at", live && b.dataset.sc === i.arc); b.classList.toggle("due", i.next === b.textContent); }
     on(g("hold"), i.hold); for (const b of all("[data-len]")) on(b, +b.dataset.len === i.len); for (const b of all("[data-cpb]")) on(b, +b.dataset.cpb === i.cpb); for (const b of all("[data-scope]")) on(b, b.dataset.scope === scope);

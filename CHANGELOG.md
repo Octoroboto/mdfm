@@ -10,7 +10,7 @@ Bump `version` in package.json and add an entry here with every change that gets
   - The station button drops a brass hit. Everything in MIX works on it, as on PTRN.
 - **MIX › SONG, on PTRN and WSTT: shape the song while it plays.**
   - The whole song as a strip of blocks; tap one to go there.
-  - Twelve sections to tap: Intro, Verse, Build up, Chorus, Chorus +, Beat drop, Half time, Bridge, Quiet, Layer up, Strip down, Fade out. Each starts on the next bar and the song goes on after it. HOLD repeats a section.
+  - Twelve sections to tap: Intro, Verse, Build up, Chorus, Chorus +, Beat drop, Half time, Bridge, Quiet, Layer up, Strip down, Fade out. Each starts on the next bar and the song goes on after it. HOLD repeats a section (a saved song has it once).
   - Your own chords for the verses and the choruses, with their names in the key you hear, rows to start from, bars per chord, and the key up or down.
   - Layers: drums, hats, percussion, bass, keys, pads, melody and extras, each off or on.
   - Each section has its own effects, filter, level and ending, coloured by the genre's family. SECTION FX sets how much.
